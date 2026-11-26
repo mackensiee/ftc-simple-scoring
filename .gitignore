@@ -1,0 +1,22 @@
+node_modules/
+dist/
+.DS_Store
+
+# Local configuration and credentials
+*.local
+.env
+.env.*
+!.env.example
+!.env.*.example
+.envrc
+*.key
+*.pem
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+
+# Local match data and exports
+/data/
+ftc-scores-*.csv
+ftc-backup-*.json

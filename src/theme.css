@@ -1,0 +1,198 @@
+/* FTC UK & Ireland brand palette. Every interface colour uses an exact swatch. */
+:root {
+  color-scheme: dark;
+  --brand-dark-blue: #2B1CC4;
+  --brand-hot-pink: #D03882;
+  --brand-yellow: #FCED4F;
+  --brand-green: #BFD453;
+  --brand-navy: #23425A;
+  --brand-light-blue: #3b7cf3;
+  --brand-teal: #56bbd3;
+  --brand-aqua: #6ad1cd;
+  --brand-white-swatch: #ffffff;
+  --brand-black-swatch: #000000;
+  --brand-white: var(--brand-white-swatch);
+  --brand-black: var(--brand-black-swatch);
+  --offbrand-gray: #747887;
+  --offbrand-red: #E94B4B;
+
+  /* Scoreboard and controls */
+  --page-bg: var(--brand-black);
+  --panel: var(--brand-navy);
+  --surface: var(--brand-black);
+  --line: var(--brand-navy);
+  --text: var(--brand-white);
+  --page-text: var(--text);
+  --field-bg: var(--panel);
+  --field-line: var(--line);
+  --field-text: var(--text);
+  --muted: var(--brand-teal);
+  --accent: var(--brand-yellow);
+  --accent-hover: var(--brand-green);
+  --accent-ink: var(--brand-black);
+  --filled-button-line: transparent;
+  --link: var(--brand-aqua);
+  --focus: var(--accent);
+  --page-focus: var(--focus);
+  --red-team: var(--brand-hot-pink);
+  --red-team-text: var(--red-team);
+  --blue-team: var(--brand-light-blue);
+  --blue-team-text: var(--blue-team);
+  --team-bg: var(--surface);
+  --team-hover: var(--brand-navy);
+  --score-button-ink: var(--brand-black);
+
+  /* Navigation and form surfaces */
+  --header-bg: var(--brand-white);
+  --header-text: var(--brand-navy);
+  --header-line: var(--brand-teal);
+  --header-focus: var(--brand-dark-blue);
+  --nav-hover: var(--brand-aqua);
+  --nav-current: var(--brand-dark-blue);
+  --nav-current-text: var(--brand-white);
+  --header-synced: var(--brand-green);
+  --header-syncing: var(--brand-yellow);
+  --header-error: var(--brand-hot-pink);
+  --button-line: var(--brand-teal);
+  --button-hover: var(--brand-dark-blue);
+  --button-hover-text: var(--text);
+  --disabled-bg: var(--panel);
+  --disabled-text: var(--brand-teal);
+  --disabled-line: var(--brand-navy);
+  --input-bg: var(--surface);
+  --input-line: var(--brand-teal);
+  --input-placeholder: var(--muted);
+  --table-header-bg: var(--panel);
+  --id-text: var(--brand-aqua);
+
+  /* Match status and dialogs */
+  --status-ready: var(--brand-green);
+  --status-waiting: var(--brand-yellow);
+  --status-finished: var(--text);
+  --tag-bg: var(--surface);
+  --tag-line: var(--brand-teal);
+  --tag-text: var(--muted);
+  --danger-bg: var(--brand-hot-pink);
+  --danger-hover: var(--brand-white);
+  --danger-ink: var(--brand-black);
+  --danger-text: var(--brand-hot-pink);
+  --notice-bg: var(--surface);
+  --notice-line: var(--brand-hot-pink);
+  --notice-text: var(--text);
+  --dialog-line: var(--input-line);
+  --dialog-shadow: var(--brand-black);
+}
+
+:root:is([data-theme='light'], [data-theme='light-offbrand'], [data-theme='dark'], [data-theme='dark-offbrand']) {
+  color-scheme: light;
+  --page-bg: var(--brand-white);
+  --panel: var(--brand-white);
+  --surface: var(--brand-white);
+  --text: var(--brand-black);
+  --muted: var(--offbrand-gray);
+  --accent: var(--brand-dark-blue);
+  --accent-hover: var(--offbrand-gray);
+  --accent-ink: var(--brand-white);
+  --link: var(--brand-dark-blue);
+  --blue-team-text: var(--brand-dark-blue);
+  --team-hover: var(--brand-aqua);
+  --button-line: var(--offbrand-gray);
+  --button-hover: var(--brand-aqua);
+  --disabled-text: var(--offbrand-gray);
+  --disabled-line: var(--brand-teal);
+  --input-line: var(--offbrand-gray);
+  --id-text: var(--brand-dark-blue);
+  --status-ready: var(--brand-dark-blue);
+  --status-waiting: var(--brand-hot-pink);
+  --tag-line: var(--offbrand-gray);
+  --danger-hover: var(--brand-yellow);
+}
+
+:root:is([data-theme='dark'], [data-theme='dark-offbrand']) {
+  --brand-white: var(--brand-black-swatch);
+  --brand-black: var(--brand-white-swatch);
+}
+
+:root:is([data-theme='dark-offbrand'], [data-theme='light-offbrand']) {
+  --brand-hot-pink: var(--offbrand-red);
+}
+
+:root:is([data-theme='dark'], [data-theme='dark-offbrand']):is([data-page='scoring'], [data-page='admin']) {
+  color-scheme: dark;
+  --panel: var(--brand-black-swatch);
+  --muted: var(--brand-teal);
+  --accent: var(--brand-aqua);
+  --accent-hover: var(--brand-teal);
+  --accent-ink: var(--brand-black-swatch);
+  --link: var(--brand-aqua);
+  --blue-team-text: var(--blue-team);
+  --team-hover: var(--brand-navy);
+  --score-button-ink: var(--brand-black-swatch);
+  --header-bg: var(--brand-navy);
+  --header-text: var(--brand-white-swatch);
+  --header-focus: var(--brand-aqua);
+  --nav-hover: var(--brand-black-swatch);
+  --nav-current: var(--brand-aqua);
+  --nav-current-text: var(--brand-black-swatch);
+  --button-line: var(--brand-teal);
+  --button-hover: var(--brand-navy);
+  --disabled-text: var(--brand-teal);
+  --disabled-line: var(--brand-navy);
+  --input-line: var(--brand-teal);
+  --id-text: var(--brand-aqua);
+  --status-ready: var(--brand-green);
+  --status-waiting: var(--brand-yellow);
+  --tag-line: var(--brand-teal);
+  --danger-ink: var(--brand-black-swatch);
+  --dialog-shadow: var(--brand-black-swatch);
+}
+
+:root[data-theme='navy'] {
+  color-scheme: light;
+  --page-bg: var(--brand-navy);
+  --page-text: var(--brand-white);
+  --panel: var(--brand-teal);
+  --surface: var(--panel);
+  --text: var(--brand-black);
+  --muted: var(--text);
+  --line: var(--text);
+  --field-bg: var(--brand-navy);
+  --field-line: var(--brand-teal);
+  --field-text: var(--brand-white);
+  --accent: var(--brand-aqua);
+  --accent-hover: var(--brand-teal);
+  --filled-button-line: var(--text);
+  --focus: var(--text);
+  --page-focus: var(--brand-aqua);
+  --link: var(--text);
+  --red-team-text: var(--text);
+  --blue-team-text: var(--text);
+  --team-button-line: var(--text);
+  --button-line: var(--text);
+  --button-hover: var(--brand-navy);
+  --button-hover-text: var(--brand-white);
+  --disabled-line: var(--text);
+  --disabled-text: var(--text);
+  --input-line: var(--text);
+  --id-text: var(--text);
+  --status-ready: var(--text);
+  --status-waiting: var(--text);
+  --tag-bg: var(--brand-navy);
+  --tag-text: var(--brand-white);
+  --tag-team-text: var(--brand-white);
+  --danger-text: var(--text);
+}
+
+.red { --team: var(--red-team); --team-text: var(--red-team-text); }
+.blue { --team: var(--blue-team); --team-text: var(--blue-team-text); }
+
+.modal::backdrop {
+  background: var(--brand-black, black);
+  opacity: .26;
+}
+:root:is([data-theme='dark'], [data-theme='dark-offbrand']) .modal::backdrop {
+  background: var(--brand-black, white);
+}
+:root:is([data-theme='dark'], [data-theme='dark-offbrand']):is([data-page='scoring'], [data-page='admin']) .modal::backdrop {
+  background: var(--brand-black-swatch, black);
+}
