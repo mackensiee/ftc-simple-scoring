@@ -1,14 +1,15 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import {
-  ActionError, applyAction, createState, finishExpired, leaderboardEntries, MATCH_DURATION, remainingTime,
+  ActionError, applyAction, createState, DEFAULT_SCORING, finishExpired, leaderboardEntries, MATCH_DURATION, remainingTime,
 } from '../src/domain.ts'
 import { decodeState, StorageProblem } from '../src/persistence.ts'
 import { matchHistoryCsv } from '../src/export.ts'
 
 function tracker() {
   let now = 1_000_000
-  let state = createState('first', now)
+  // Fixed test point values so expectations don't depend on the configured defaults.
+  let state = { ...createState('first', now), scoring: { ball: 1, hive: 20 } }
   let sequence = 0
   return {
     get state() { return state },
@@ -33,9 +34,9 @@ test('timestamp timer pauses, resumes, and finishes once while scoring remains a
   t.act('pause')
   t.act('score', { team: 'blue', kind: 'hive' })
   t.wait(200_000)
-  assert.equal(t.remaining(), 99_500)
+  assert.equal(t.remaining(), MATCH_DURATION - 20_500)
   t.act('resume')
-  t.wait(99_499)
+  t.wait(MATCH_DURATION - 20_501)
   assert.equal(t.remaining(), 1)
   t.wait(1)
   t.act('expire')
@@ -47,7 +48,7 @@ test('timestamp timer pauses, resumes, and finishes once while scoring remains a
   t.act('score', { team: 'blue', kind: 'ball' })
   t.act('submit')
   assert.equal(t.state.history[0].result, 'blue')
-  assert.equal(t.state.history[0].finishedAt, 1_320_000)
+  assert.equal(t.state.history[0].finishedAt, 1_200_000 + MATCH_DURATION) // start + 200 s paused + the match length
 })
 
 test('submission snapshots blank names, post-match entry is opt-in, and corrections update the same saved result', () => {
@@ -178,7 +179,7 @@ test('bulk deletion clears saved matches and requires a fresh review if the list
   const deleted = t.act('deleteAll', { matchIds: beforeDelete.history.map(match => match.id) })
   assert.deepEqual(deleted.history, [])
   assert.deepEqual(leaderboardEntries(deleted), [])
-  assert.deepEqual(deleted.leaderboard, { limit: 4, excludedMatchIds: [] })
+  assert.deepEqual(deleted.leaderboard, { limit: 4, excludedMatchIds: [], view: 'today' })
   assert.equal(deleted.current, beforeDelete.current)
   assert.equal(t.act('submit'), deleted)
   assert.deepEqual(decodeState(JSON.stringify(deleted)), deleted)
@@ -199,7 +200,7 @@ test('existing history gains default points and edits only affect subsequent sco
   t.wait(MATCH_DURATION)
   t.act('submit')
   const { scoring, ...legacy } = t.state
-  assert.deepEqual(decodeState(JSON.stringify(legacy)), { ...legacy, scoring: { ball: 1, hive: 20 } })
+  assert.deepEqual(decodeState(JSON.stringify(legacy)), { ...legacy, scoring: { ...DEFAULT_SCORING } })
 
   t.act('setScoring', { points: { ball: 5, hive: 0 } })
   assert.deepEqual(t.state.current.scores, { red: 1, blue: 0 })
@@ -270,8 +271,9 @@ test('CSV includes saved scores, handles quoted names, and exports excluded matc
 
   const header = 'Match ID,Finished at (UTC),Submitted at (UTC),Red Team name,Red Team score,Blue Team name,Blue Team score,Winner,Combined score\r\n'
   assert.equal(matchHistoryCsv([]), header)
+  const finished = new Date(t.state.history[0].finishedAt).toISOString()
   assert.equal(
     matchHistoryCsv(t.state.history),
-    header + `"first","1970-01-01T00:18:40.000Z","1970-01-01T00:18:40.000Z","Robots, ""Équipe""\nJunior",20,"'=2+2",1,"Red",21\r\n`,
+    header + `"first","${finished}","${finished}","Robots, ""Équipe""\nJunior",20,"'=2+2",1,"Red",21\r\n`,
   )
 })

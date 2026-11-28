@@ -133,3 +133,35 @@ test('one Scoring tab loads both MP3s, plays the corresponding cues, and release
   assert.equal(replacement.play('enabled'), true)
   assert.deepEqual(played, ['ftc_match_start.mp3', 'ftc_match_end.mp3', 660])
 })
+
+test('the Display can enable sounds without Web Locks, as on another device over plain HTTP', async t => {
+  const played = []
+  t.mock.method(globalThis, 'fetch', async url => new Response(url.pathname.split('/').at(-1)))
+
+  class FakeAudioContext {
+    state = 'suspended'
+    destination = {}
+    async resume() { this.state = 'running' }
+    async close() { this.state = 'closed' }
+    async decodeAudioData(bytes) { return new TextDecoder().decode(bytes) }
+    createBufferSource() { return { connect() {}, disconnect() {}, start() { played.push(this.buffer) } } }
+  }
+
+  const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window')
+  const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { AudioContext: FakeAudioContext, setTimeout, clearTimeout } })
+  Object.defineProperty(globalThis, 'navigator', { configurable: true, value: {} })
+  t.after(() => {
+    if (originalWindow) Object.defineProperty(globalThis, 'window', originalWindow)
+    else delete globalThis.window
+    Object.defineProperty(globalThis, 'navigator', originalNavigator)
+  })
+
+  assert.throws(() => openMatchAudio(), /cannot enable match sounds/)
+  const display = openMatchAudio({ exclusive: false })
+  await display.ready
+  assert.equal(display.play('start'), true)
+  assert.deepEqual(played, ['ftc_match_start.mp3'])
+  display.close()
+  assert.equal(display.play('finish'), false)
+})

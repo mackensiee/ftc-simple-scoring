@@ -4,13 +4,16 @@ import { AdminPage } from './admin.tsx'
 import { EventLogo } from './branding.tsx'
 import { DisplayPage } from './display.tsx'
 import type { Action } from './domain.ts'
+import { createRemoteStore, isHostLaptop, publishToNetwork } from './lan-sync.ts'
 import { createMatchStore } from './match-store.ts'
 import { ScoringPage } from './scoring.tsx'
 import { Confirm } from './ui.tsx'
 import './theme.css'
 import './styles.css'
 
-const store = createMatchStore()
+const isHost = isHostLaptop(window.location.hostname)
+const store = isHost ? createMatchStore() : createRemoteStore()
+if (isHost) publishToNetwork(store.getSnapshot, store.subscribe)
 const pages = [
   { route: '/display', label: 'Display' },
   { route: '/scoring', label: 'Scoring' },

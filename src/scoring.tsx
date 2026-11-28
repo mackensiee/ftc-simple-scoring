@@ -1,6 +1,9 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { SCORING_ACTIONS, SCORING_LABELS, TEAMS, TEAM_LABELS } from './domain.ts'
+import {
+  DISPLAY_LAYOUT_LABELS, DISPLAY_LAYOUTS, LEADERBOARD_VIEW_LABELS, LEADERBOARD_VIEWS, MAX_TEAM_NAME_LENGTH, SCORING_ACTIONS, SCORING_LABELS,
+  TEAMS, TEAM_LABELS,
+} from './domain.ts'
 import type { Action, AppState, CompletedMatch, Team } from './domain.ts'
 import { MatchSoundControl } from './match-sound-control.tsx'
 import { Confirm, MatchClock, number, PageHeading } from './ui.tsx'
@@ -16,6 +19,76 @@ const scoreRows = [
   { type: 'score', verb: 'add', sign: '+', labels: SCORING_LABELS },
   { type: 'unscore', verb: 'remove', sign: '−', labels: { ball: 'Descore ball', hive: 'Descore tip' } },
 ] as const
+
+/**
+ * Team name or member usernames for this match. Saved when the field loses focus or Enter is pressed, so typing
+ * doesn't send an update per keystroke. On submit, named teams go straight onto the leaderboard.
+ */
+function TeamNameField({ matchId, team, saved, disabled, run }: {
+  matchId: string
+  team: Team
+  saved: string
+  disabled: boolean
+  run: ScoringProps['run']
+}) {
+  const [draft, setDraft] = useState(saved)
+  const [editing, setEditing] = useState(false)
+  const value = editing ? draft : saved
+
+  function commit() {
+    setEditing(false)
+    if (draft !== saved) run({ type: 'setTeamName', matchId, team, name: draft })
+  }
+
+  return (
+    <label className="field-label team-name-field">
+      <span>{TEAM_LABELS[team]} team / members</span>
+      <input
+        value={value}
+        maxLength={MAX_TEAM_NAME_LENGTH}
+        placeholder="e.g. Team 1234 or Alex, Sam"
+        disabled={disabled}
+        onFocus={() => { setDraft(saved); setEditing(true) }}
+        onChange={event => setDraft(event.target.value)}
+        onBlur={commit}
+        onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }}
+      />
+    </label>
+  )
+}
+
+/** A labelled row of toggle buttons where exactly one option is selected. */
+function ChoiceRow<T extends string>({ id, label, options, labels, selected, disabled, onSelect, note }: {
+  id: string
+  label: string
+  options: readonly T[]
+  labels: Record<T, string>
+  selected: T
+  disabled: boolean
+  onSelect: (option: T) => void
+  note?: string
+}) {
+  return (
+    <div className="choice-row" role="group" aria-labelledby={`${id}-label`}>
+      <span className="field-label" id={`${id}-label`}>{label}</span>
+      <div className="control-buttons">
+        {options.map(option => (
+          <button
+            key={option}
+            className={`button ${selected === option ? 'primary' : ''}`}
+            type="button"
+            aria-pressed={selected === option}
+            onClick={() => onSelect(option)}
+            disabled={disabled}
+          >
+            {labels[option]}
+          </button>
+        ))}
+      </div>
+      {note && <p className="muted">{note}</p>}
+    </div>
+  )
+}
 
 function PublishPerformance({ record, team, disabled, run }: {
   record: CompletedMatch
@@ -51,6 +124,7 @@ function PublishPerformance({ record, team, disabled, run }: {
 
 export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
   const [resetTarget, setResetTarget] = useState<string | null>(null)
+  const [skipTarget, setSkipTarget] = useState<string | null>(null)
   const match = state.current
   const matchId = match.id
   const status = match.timer.status
@@ -59,9 +133,17 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
   const timerAction = status === 'ready' ? 'start' : status === 'running' ? 'pause' : status === 'paused' ? 'resume' : null
   const timerLabel = { start: 'Start Match', pause: 'Pause Match', resume: 'Resume Match' }
 
+  const awaitingSubmit = status === 'finished' && !match.submitted
+
   function requestReset() {
     if (match.scores.red || match.scores.blue) setResetTarget(matchId)
     else run({ type: 'reset', matchId, confirmed: false })
+  }
+
+  // Moving on without submitting discards the match, so confirm first.
+  function requestNext() {
+    if (awaitingSubmit) setSkipTarget(matchId)
+    else run({ type: 'next', matchId })
   }
 
   return (
@@ -111,10 +193,49 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
         <div className="control-buttons">
           <MatchSoundControl state={state} disabled={disabled} />
           <button className="button" type="button" onClick={requestReset} disabled={disabled}>Reset Match</button>
-          <button className={`button ${status === 'finished' && !match.submitted ? 'primary' : ''}`} type="button" onClick={() => run({ type: 'submit', matchId })} disabled={disabled || status !== 'finished' || match.submitted}>Submit Match</button>
-          <button className={`button ${match.submitted ? 'primary' : ''}`} type="button" onClick={() => run({ type: 'next', matchId })} disabled={disabled || !match.submitted}>Start Next Match</button>
+          <button className={`button ${awaitingSubmit ? 'primary' : ''}`} type="button" onClick={() => run({ type: 'submit', matchId })} disabled={disabled || !awaitingSubmit}>Submit Match</button>
+          <button className={`button ${match.submitted ? 'primary' : ''}`} type="button" onClick={requestNext} disabled={disabled || status !== 'finished'}>Start Next Match</button>
         </div>
+        <ChoiceRow
+          id="display-layout"
+          label="Display screen"
+          options={DISPLAY_LAYOUTS}
+          labels={DISPLAY_LAYOUT_LABELS}
+          selected={state.displayLayout}
+          disabled={disabled}
+          onSelect={layout => run({ type: 'setDisplayLayout', layout })}
+        />
+        <ChoiceRow
+          id="leaderboard-view"
+          label="Leaderboard"
+          options={LEADERBOARD_VIEWS}
+          labels={LEADERBOARD_VIEW_LABELS}
+          selected={state.leaderboard.view}
+          disabled={disabled}
+          onSelect={view => run({ type: 'setLeaderboardView', view })}
+          note="Rotation: today’s top 5 for 10 seconds, then the last 30 minutes with the top 3 pinned while everyone else scrolls past. Last 30 min resets at :00 and :30. Every score stays in match history."
+        />
       </section>
+      {awaitingSubmit && (
+        <section className="panel publish-panel" aria-labelledby="after-match-heading">
+          <div className="section-heading">
+            <h2 id="after-match-heading">Match over: add team names</h2>
+            <span className="muted">Named teams go on the leaderboard when you submit</span>
+          </div>
+          <div className="publish-grid">
+            {TEAMS.map(team => (
+              <div className={`publish-team ${team}`} key={team}>
+                <h3>{TEAM_LABELS[team]} <span>{number.format(match.scores[team])} pts</span></h3>
+                <TeamNameField key={`${matchId}-${team}`} matchId={matchId} team={team} saved={match.names[team]} disabled={disabled} run={run} />
+              </div>
+            ))}
+          </div>
+          <div className="control-buttons after-match-actions">
+            <button className="button primary" type="button" onClick={() => run({ type: 'submit', matchId })} disabled={disabled}>Submit Match</button>
+            <button className="button" type="button" onClick={requestNext} disabled={disabled}>Start Next Match without submitting</button>
+          </div>
+        </section>
+      )}
       {record && (
         <section className="panel publish-panel" aria-labelledby="publish-heading">
           <div className="section-heading"><h2 id="publish-heading">Add scores to the leaderboard</h2><span className="muted">Optional</span></div>
@@ -134,7 +255,17 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
           onClose={() => setResetTarget(null)}
           onConfirm={() => dispatch({ type: 'reset', matchId: resetTarget, confirmed: true })}
         >
-          The current scores will return to zero and the clock to 02:00. Saved results stay in match history.
+          The current scores will return to zero and the clock to the full match time. Saved results stay in match history.
+        </Confirm>
+      )}
+      {skipTarget && (
+        <Confirm
+          title="Start the next match without submitting?"
+          confirmLabel="Don’t save this match"
+          onClose={() => setSkipTarget(null)}
+          onConfirm={() => dispatch({ type: 'next', matchId: skipTarget })}
+        >
+          This match ({number.format(match.scores.red)}–{number.format(match.scores.blue)}) won’t be saved to match history or the leaderboard.
         </Confirm>
       )}
     </main>

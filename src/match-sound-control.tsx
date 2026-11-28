@@ -2,7 +2,17 @@ import { useEffect, useRef, useState } from 'react'
 import type { AppState } from './domain.ts'
 import { matchCue, openMatchAudio } from './match-audio.ts'
 
-export function MatchSoundControl({ state, disabled }: { state: AppState; disabled: boolean }) {
+type SoundLabels = { off: string; enabling: string; on: string }
+const SCORING_LABELS: SoundLabels = { off: 'Enable sounds', enabling: 'Cancel sound setup', on: 'Mute sounds' }
+
+/** Plays the match start and end cues in this tab once enabled. `exclusive` limits playback to one Scoring tab. */
+export function MatchSoundControl({ state, disabled, exclusive = true, labels = SCORING_LABELS, className = 'button' }: {
+  state: AppState
+  disabled: boolean
+  exclusive?: boolean
+  labels?: SoundLabels
+  className?: string
+}) {
   const audio = useRef<ReturnType<typeof openMatchAudio> | null>(null)
   const previous = useRef(state)
   const [status, setStatus] = useState<'off' | 'enabling' | 'on'>('off')
@@ -46,7 +56,7 @@ export function MatchSoundControl({ state, disabled }: { state: AppState; disabl
 
     let output
     try {
-      output = openMatchAudio()
+      output = openMatchAudio({ exclusive })
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Match sounds could not be enabled.')
       return
@@ -70,8 +80,8 @@ export function MatchSoundControl({ state, disabled }: { state: AppState; disabl
 
   return (
     <>
-      <button className="button" type="button" onClick={() => void toggleSounds()} disabled={disabled && status === 'off'}>
-        {status === 'on' ? 'Mute sounds' : status === 'enabling' ? 'Cancel sound setup' : 'Enable sounds'}
+      <button className={className} type="button" aria-pressed={status === 'on'} onClick={() => void toggleSounds()} disabled={disabled && status === 'off'}>
+        {labels[status]}
       </button>
       {error && <p className="sound-error inline-error" role="alert">{error}</p>}
     </>
