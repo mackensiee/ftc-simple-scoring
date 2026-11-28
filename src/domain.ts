@@ -1,18 +1,32 @@
-export const MATCH_DURATION = 120_000
+export const MATCH_DURATION = 60_000
 export const DEFAULT_LEADERBOARD_LIMIT = 10
 export const TEAMS = ['red', 'blue'] as const
 export const TEAM_LABELS = { red: 'Red', blue: 'Blue' }
 export const SCORING_ACTIONS = ['ball', 'hive'] as const
 export const SCORING_LABELS = { ball: 'Score a ball', hive: 'Tip the hive' }
-export const DEFAULT_SCORING = { ball: 1, hive: 20 }
+export const DEFAULT_SCORING = { ball: 10, hive: 50 }
+/** Saves still on these original defaults move to DEFAULT_SCORING once, when first loaded. */
+export const LEGACY_DEFAULT_SCORING = { ball: 1, hive: 20 }
+export const SCORING_VERSION = 2
 export const THEMES = ['dark', 'dark-offbrand', 'navy', 'light', 'light-offbrand'] as const
 export const DEFAULT_THEME = 'dark'
+export const LEADERBOARD_VIEWS = ['today', 'rotate'] as const
+export const LEADERBOARD_VIEW_LABELS = { today: 'Best of today', rotate: 'Top 5 today ↔ Last 30 min' }
+export const DEFAULT_LEADERBOARD_VIEW = 'today'
+export const RECENT_WINDOW = 30 * 60_000
+export const ROTATE_TODAY_TOP = 5
+export const DISPLAY_LAYOUTS = ['split', 'match', 'leaderboard'] as const
+export const DISPLAY_LAYOUT_LABELS = { split: 'Match + leaderboard', match: 'Match only', leaderboard: 'Leaderboard only' }
+export const DEFAULT_DISPLAY_LAYOUT = 'split'
 
 export type Team = typeof TEAMS[number]
 export type TeamPair<T> = Record<Team, T>
 export type ScoringAction = typeof SCORING_ACTIONS[number]
 export type ScoringPoints = Record<ScoringAction, number>
 export type Theme = typeof THEMES[number]
+export type LeaderboardView = typeof LEADERBOARD_VIEWS[number]
+export type LeaderboardPeriod = 'today' | 'recent'
+export type DisplayLayout = typeof DISPLAY_LAYOUTS[number]
 export type Result = Team | 'tie'
 export type Timer =
   | { status: 'ready' }
@@ -22,6 +36,10 @@ export type Timer =
 
 export type CurrentMatch = {
   id: string
+  /** Team name or member usernames for each alliance, entered on the Scoring page before or during the match. */
+  names: TeamPair<string>
+  /** Number of "Tip the hive" presses this match; each increase plays the hive sound. */
+  hiveTips: number
   scores: TeamPair<number>
   startedAt: number | null
   submitted: boolean
@@ -48,9 +66,12 @@ export type AppState = {
   updatedAt: number
   current: CurrentMatch
   history: CompletedMatch[]
-  leaderboard: { limit: number; excludedMatchIds: string[] }
+  leaderboard: { limit: number; excludedMatchIds: string[]; view: LeaderboardView }
   scoring: ScoringPoints
   theme: Theme
+  displayLayout: DisplayLayout
+  /** Set to SCORING_VERSION once saved points have been moved off the original 1 / 20 defaults. */
+  scoringVersion: number
 }
 
 export type Action =
@@ -58,19 +79,26 @@ export type Action =
   | { type: 'reset'; matchId: string; confirmed: boolean }
   | { type: 'score' | 'unscore'; matchId: string; team: Team; kind: ScoringAction }
   | { type: 'publish'; matchId: string; team: Team; name: string }
+  | { type: 'setTeamName'; matchId: string; team: Team; name: string }
   | { type: 'edit'; id: string; revision: number; names: TeamPair<string>; scores: TeamPair<number> }
   | { type: 'delete'; id: string; revision: number }
   | { type: 'deleteAll'; matchIds: string[] }
   | { type: 'clearLeaderboard' }
   | { type: 'restore'; id: string }
   | { type: 'setLimit'; limit: number }
+  | { type: 'setLeaderboardView'; view: LeaderboardView }
+  | { type: 'setDisplayLayout'; layout: DisplayLayout }
   | { type: 'setScoring'; points: Partial<ScoringPoints> }
   | { type: 'setTheme'; theme: Theme }
 
 export class ActionError extends Error {}
 
+export const MAX_TEAM_NAME_LENGTH = 80
+
 const newMatch = (id: string): CurrentMatch => ({
   id,
+  names: { red: '', blue: '' },
+  hiveTips: 0,
   scores: { red: 0, blue: 0 },
   startedAt: null,
   submitted: false,
@@ -86,9 +114,11 @@ export function createState(id: string, now: number): AppState {
     updatedAt: now,
     current: newMatch(id),
     history: [],
-    leaderboard: { limit: DEFAULT_LEADERBOARD_LIMIT, excludedMatchIds: [] },
+    leaderboard: { limit: DEFAULT_LEADERBOARD_LIMIT, excludedMatchIds: [], view: DEFAULT_LEADERBOARD_VIEW },
     scoring: { ...DEFAULT_SCORING },
     theme: DEFAULT_THEME,
+    displayLayout: DEFAULT_DISPLAY_LAYOUT,
+    scoringVersion: SCORING_VERSION,
   }
 }
 
@@ -108,6 +138,14 @@ export function matchResult(scores: TeamPair<number>): Result {
 
 export function validScore(score: unknown): score is number {
   return typeof score === 'number' && Number.isSafeInteger(score) && score >= 0
+}
+
+export function validLeaderboardView(view: unknown): view is LeaderboardView {
+  return LEADERBOARD_VIEWS.some(option => option === view)
+}
+
+export function validDisplayLayout(layout: unknown): layout is DisplayLayout {
+  return DISPLAY_LAYOUTS.some(option => option === layout)
 }
 
 export function validTheme(theme: unknown): theme is Theme {
@@ -157,7 +195,8 @@ export function applyAction(state: AppState, action: Action, now: number, update
       }
       return { ...state, current: newMatch(updateId) }
     case 'next':
-      if (!current.submitted) return state
+      // After the clock runs out the operator may move on without submitting; that match is not saved.
+      if (!current.submitted && timer.status !== 'finished') return state
       return { ...state, current: newMatch(updateId) }
     case 'score':
     case 'unscore': {
@@ -168,16 +207,19 @@ export function applyAction(state: AppState, action: Action, now: number, update
       if (!validScore(score)) throw new ActionError('This team already has the maximum supported score.')
       const scores = { ...current.scores, [action.team]: score }
       const record = current.submitted ? state.history.find(match => match.id === current.id) : undefined
-      const next = { ...state, current: { ...current, scores } }
+      const hiveTips = current.hiveTips + (action.type === 'score' && action.kind === 'hive' ? 1 : 0)
+      const next = { ...state, current: { ...current, scores, hiveTips } }
       return record ? replaceRecord(next, { ...record, scores, result: matchResult(scores) }) : next
     }
     case 'submit': {
       if (timer.status !== 'finished' || current.submitted || state.history.some(match => match.id === current.id)) return state
+      // Teams named before submitting go straight onto the leaderboard under that name.
+      const names = { red: current.names.red.trim(), blue: current.names.blue.trim() }
       const record: CompletedMatch = {
         id: current.id,
         scores: current.scores,
-        names: { red: '', blue: '' },
-        included: { red: false, blue: false },
+        names,
+        included: { red: Boolean(names.red), blue: Boolean(names.blue) },
         finishedAt: timer.finishedAt,
         submittedAt: now,
         duration: MATCH_DURATION,
@@ -185,6 +227,20 @@ export function applyAction(state: AppState, action: Action, now: number, update
         revision: state.revision + 1,
       }
       return { ...state, current: { ...current, submitted: true }, history: [record, ...state.history] }
+    }
+    case 'setTeamName': {
+      const name = action.name.slice(0, MAX_TEAM_NAME_LENGTH)
+      if (current.names[action.team] === name) return state
+      const next = { ...state, current: { ...current, names: { ...current.names, [action.team]: name } } }
+      const record = current.submitted ? state.history.find(match => match.id === current.id) : undefined
+      if (!record || state.leaderboard.excludedMatchIds.includes(record.id)) return next
+      // Renaming after submission updates the saved result and its leaderboard entry.
+      const trimmed = name.trim()
+      return replaceRecord(next, {
+        ...record,
+        names: { ...record.names, [action.team]: trimmed },
+        included: { ...record.included, [action.team]: record.included[action.team] || Boolean(trimmed) },
+      })
     }
     case 'publish': {
       const record = state.history.find(match => match.id === action.matchId)
@@ -243,6 +299,13 @@ export function applyAction(state: AppState, action: Action, now: number, update
     case 'setLimit':
       if (!Number.isSafeInteger(action.limit) || action.limit < 1) throw new ActionError('Enter a positive whole number of entries.')
       return { ...state, leaderboard: { ...state.leaderboard, limit: action.limit } }
+    case 'setLeaderboardView':
+      if (!validLeaderboardView(action.view)) throw new ActionError('Choose an available leaderboard view.')
+      if (state.leaderboard.view === action.view) return state
+      return { ...state, leaderboard: { ...state.leaderboard, view: action.view } }
+    case 'setDisplayLayout':
+      if (!validDisplayLayout(action.layout)) throw new ActionError('Choose an available display layout.')
+      return state.displayLayout === action.layout ? state : { ...state, displayLayout: action.layout }
     case 'setScoring': {
       const scoring = { ...state.scoring, ...action.points }
       if (!SCORING_ACTIONS.every(kind => validScore(scoring[kind]))) {
@@ -257,10 +320,18 @@ export function applyAction(state: AppState, action: Action, now: number, update
   }
 }
 
-export function leaderboardEntries(state: AppState) {
+/** Start of a leaderboard period: local midnight, or the current 30-minute block (:00 or :30). */
+export function periodStart(period: LeaderboardPeriod, now: number): number {
+  if (period === 'recent') return Math.floor(now / RECENT_WINDOW) * RECENT_WINDOW
+  return new Date(now).setHours(0, 0, 0, 0)
+}
+
+/** Ranked leaderboard rows. With a filter, only scores finished since `since`; otherwise every eligible score. */
+export function leaderboardEntries(state: AppState, filter?: { since: number; limit: number }) {
   const excluded = new Set(state.leaderboard.excludedMatchIds)
+  const since = filter?.since ?? -Infinity
   return state.history
-    .filter(match => !excluded.has(match.id))
+    .filter(match => !excluded.has(match.id) && match.finishedAt >= since)
     .flatMap(match => TEAMS.filter(team => match.included[team] && match.names[team].trim()).map(team => ({
       matchId: match.id,
       team,
@@ -270,5 +341,5 @@ export function leaderboardEntries(state: AppState) {
       submittedAt: match.submittedAt,
     })))
     .sort((a, b) => b.score - a.score || b.finishedAt - a.finishedAt || b.submittedAt - a.submittedAt || a.matchId.localeCompare(b.matchId))
-    .slice(0, state.leaderboard.limit)
+    .slice(0, filter?.limit ?? state.leaderboard.limit)
 }

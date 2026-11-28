@@ -38,6 +38,11 @@ function browser(t, { broadcast = true } = {}) {
   stub('localStorage', {
     getItem: key => values.get(key) ?? null,
     setItem(key, value) {
+      // Give a freshly initialized store fixed test points, so expectations don't depend on the configured defaults.
+      if (key === STORAGE_KEY && !values.has(key)) {
+        const initial = JSON.parse(value)
+        if (initial.revision === 0) value = JSON.stringify({ ...initial, scoring: { ball: 1, hive: 20 } })
+      }
       values.set(key, value)
       if (key === STORAGE_KEY) writes.push(JSON.parse(value))
     },

@@ -447,3 +447,107 @@ code { font-family: inherit; color: var(--id-text); }
   .publish-team .inline-form { flex-direction: column; align-items: stretch; }
   .detail-scores { gap: .5rem; }
 }
+
+/* Full-screen toggle on the Display page. Hidden while full screen; press Esc to exit. */
+/* Sound and full-screen buttons on the Display; hidden in full screen. */
+.display-controls {
+  position: fixed;
+  right: 1rem;
+  bottom: 1rem;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: end;
+  align-items: center;
+  gap: .5rem;
+  max-width: min(32rem, calc(100vw - 2rem));
+  opacity: .55;
+  transition: opacity .2s;
+}
+.display-controls[hidden] { display: none; }
+.display-controls:hover, .display-controls:focus-within { opacity: 1; }
+.display-controls .sound-error { flex-basis: 100%; margin: 0; text-align: right; }
+
+/* Display screen and leaderboard switches on the Scoring page. */
+.choice-row { display: grid; gap: .5rem; margin-top: 1rem; }
+.choice-row p { margin: 0; font-size: .875rem; }
+
+/* ---- Display: fill the whole screen at any size, in each layout chosen from the Scoring page ---- */
+:root[data-page='display'] body { overflow: hidden; }
+:root[data-page='display'] .display-page {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: none;
+  height: 100vh;
+  height: 100dvh;
+  margin: 0;
+  padding: clamp(.4rem, 1.4vmin, 1.25rem);
+}
+:root[data-page='display'] .display-grid {
+  height: 100%;
+  gap: clamp(.4rem, 1.4vmin, 1.25rem);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+:root[data-page='display'] .display-grid:is([data-layout='match'], [data-layout='leaderboard']) { grid-template-columns: minmax(0, 1fr); }
+:root[data-page='display'] .display-grid > .panel { min-height: 0; overflow: hidden; }
+
+/* Match: logos and clock across the top, the two scores fill the rest. */
+:root[data-page='display'] .field {
+  grid-template-rows: auto minmax(0, 1fr);
+  align-content: stretch;
+  gap: clamp(.4rem, 2vmin, 1.5rem);
+  padding: clamp(.5rem, 2vmin, 1.75rem);
+}
+:root[data-page='display'] .display-clock .event-logo { height: clamp(2rem, 11vmin, 9rem); }
+:root[data-page='display'] .display-clock [data-logo='mtr'] { height: clamp(2.4rem, 13vmin, 11rem); }
+:root[data-page='display'] .field .match-clock { padding-block: 0; }
+:root[data-page='display'] .field .clock-value { font-size: clamp(2.5rem, min(13vmin, 9vw), 11rem); }
+:root[data-page='display'] .display-scores { min-height: 0; align-items: stretch; gap: clamp(.4rem, 2vmin, 1.5rem); }
+:root[data-page='display'] .field-team { min-height: 0; padding: clamp(.4rem, 2vmin, 1.5rem); gap: clamp(.2rem, 1vmin, .8rem); }
+:root[data-page='display'] .field-team h2 { font-size: clamp(1rem, 5vmin, 3.5rem); }
+:root[data-page='display'] .field-team-name {
+  margin: 0;
+  overflow: hidden;
+  font-size: clamp(.9rem, 3.6vmin, 2.6rem);
+  font-weight: 650;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-page='display'] .field-team .score-value { font-size: clamp(2.5rem, min(30vmin, 13vw), 22rem); padding: 0; line-height: 1; }
+:root[data-page='display'] [data-layout='match'] .field .clock-value { font-size: clamp(3rem, min(17vmin, 14vw), 15rem); }
+:root[data-page='display'] [data-layout='match'] .field-team .score-value { font-size: clamp(3rem, min(34vmin, 17vw), 28rem); }
+
+/* Leaderboard: fills its panel; rows are sized so about ten fit the height. */
+:root[data-page='display'] .leaderboard { display: flex; flex-direction: column; padding: clamp(.6rem, 2.2vmin, 2rem); }
+:root[data-page='display'] .leaderboard-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
+:root[data-page='display'] .leaderboard h2 { font-size: clamp(1rem, 4.2vmin, 3.2rem); }
+:root[data-page='display'] .leaderboard .muted { font-size: clamp(.8rem, 2.4vmin, 1.6rem); }
+:root[data-page='display'] .leaderboard-list { margin-top: clamp(.3rem, 1.2vmin, .9rem); }
+:root[data-page='display'] .leaderboard-list li { padding: .32em 0; line-height: 1.2; font-size: clamp(.85rem, min(3.6vh, 2.1vw), 2.6rem); }
+:root[data-page='display'] [data-layout='leaderboard'] .leaderboard-list li { font-size: clamp(.95rem, min(3.9vh, 4.2vw), 3.4rem); }
+:root[data-page='display'] .leaderboard-scroll { flex: 1; min-height: 0; overflow: hidden; }
+:root[data-page='display'] .leaderboard-scroll .leaderboard-list { margin-top: 0; }
+:root[data-page='display'] .leaderboard-pinned { border-bottom: 2px solid var(--line); }
+:root[data-page='display'] .leaderboard-pinned li { font-weight: 700; }
+
+/* Portrait screens: stack the match above the leaderboard. */
+@media (orientation: portrait) {
+  :root[data-page='display'] .display-grid[data-layout='split'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
+  :root[data-page='display'] [data-layout='split'] .leaderboard-list li { font-size: clamp(.8rem, min(1.8vh, 3.6vw), 2.2rem); }
+  :root[data-page='display'] [data-layout='split'] .field-team .score-value { font-size: clamp(2.5rem, min(16vh, 22vw), 18rem); }
+}
+
+/* Leaderboard entrance: the panel fades in and rows slide in one after another. */
+.leaderboard-panel { animation: leaderboard-in .5s ease-out both; }
+.leaderboard-list li { animation: leaderboard-row .45s ease-out both; animation-delay: calc(min(var(--row, 0), 12) * 90ms + .1s); }
+@keyframes leaderboard-in { from { opacity: 0; transform: translateY(.6rem); } to { opacity: 1; transform: none; } }
+@keyframes leaderboard-row { from { opacity: 0; transform: translateX(-1.25rem); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .leaderboard-panel, .leaderboard-list li { animation: none; }
+}
+
+/* Team name / members field on each Scoring team panel. */
+.team-name-field { margin-block: .5rem .25rem; text-align: left; }
+.match-controls { flex-wrap: wrap; }
+.match-controls .choice-row { flex-basis: 100%; }
