@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { matchResult, remainingTime, TEAM_LABELS } from './domain.ts'
-import type { CurrentMatch, Result, Timer } from './domain.ts'
+import type { CurrentMatch, Result, Team, Timer } from './domain.ts'
 
 export const number = new Intl.NumberFormat()
 export const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' })
@@ -30,7 +30,7 @@ const TIMER_LABELS = {
   finished: 'Finished',
 }
 
-function useClock(timer: Timer) {
+function useClock(timer: Timer, duration: number) {
   const [, update] = useState(0)
   useEffect(() => {
     if (timer.status !== 'running') return
@@ -57,12 +57,18 @@ function useClock(timer: Timer) {
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [timer])
-  return remainingTime(timer, Date.now())
+  return remainingTime(timer, Date.now(), duration)
 }
 
-export function MatchClock({ match, spectator = false }: { match: CurrentMatch; spectator?: boolean }) {
+export function TeamClock({ team, timer, duration }: { team: Team; timer: Timer; duration: number }) {
+  const remaining = useClock(timer, duration)
+  const seconds = Math.ceil(remaining / 1000)
+  return <div className="clock-value" data-wide={seconds >= 600 || undefined} role="timer" aria-label={`${TEAM_LABELS[team]} timer`}>{timeText(seconds, false)}</div>
+}
+
+export function MatchClock({ match, duration, spectator = false }: { match: CurrentMatch; duration: number; spectator?: boolean }) {
   const { timer, scores, submitted } = match
-  const remaining = useClock(timer)
+  const remaining = useClock(timer, duration)
   const status = timer.status === 'running' && remaining === 0 ? 'finished' : timer.status
   const result = matchResult(scores)
   const outcome = result === 'tie' ? 'Tied!' : `${TEAM_LABELS[result]} ${status === 'finished' ? 'wins!' : 'leads!'}`
@@ -70,7 +76,7 @@ export function MatchClock({ match, spectator = false }: { match: CurrentMatch; 
     <div className={`match-clock ${status}`}>
       {!spectator && <span className={`clock-status ${status}`}><i aria-hidden="true" />{submitted ? 'Submitted' : TIMER_LABELS[status]}</span>}
       <div className="clock-value" role="timer" aria-label="Match timer">{timeText(Math.ceil(remaining / 1000), !spectator)}</div>
-      <TeamTag team={result}>{outcome}</TeamTag>
+      {!spectator && <TeamTag team={result}>{outcome}</TeamTag>}
     </div>
   )
 }

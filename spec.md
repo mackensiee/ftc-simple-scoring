@@ -11,17 +11,18 @@ The application allows users to:
 - Optionally name and add individual team scores to the leaderboard after a match.
 - View and manage historical match results.
 
-The application will have three main pages:
+The application has four pages:
 
 1. **Display Page** – Shows the current match, live scores, timer, and leaderboard.
-2. **Scoring Page** – Allows users to control the match timer, update scores, submit matches, and optionally add named scores to the leaderboard after a match.
-3. **Admin Page** – Allows administrators to view, edit, and manage match history and leaderboard data.
+2. **Display Timer Page** – Shows independent Red and Blue countdowns in the live score panels, using the spectator branding and leaderboard.
+3. **Scoring Page** – Allows users to control the timers, update scores, submit matches, and optionally add named scores to the leaderboard after a match.
+4. **Admin Page** – Allows administrators to view, edit, and manage match history and leaderboard data.
 
 Each page should be accessible through its own URL route and should be capable of running in a separate browser tab or window.
 
-All three pages must share the same application data and synchronize changes in real time.
+All pages must share the same application data and synchronize changes in real time.
 
-The application will run entirely locally on a single laptop. It does not require a remote database, cloud service, or internet connection.
+One device hosts the application on the local network. Any device that can open the tracker can use Scoring and Admin, including starting matches. The application runs without a remote database, cloud service, or internet connection.
 
 ## 2. Game Rules and Scoring
 
@@ -45,7 +46,7 @@ Operators can also descore a ball or hive tip to subtract its configured value. 
 
 ### Match Rules
 
-- Each match lasts exactly 2 minutes (120 seconds).
+- Each match uses the duration configured in Admin when it starts. The default is 60 seconds.
 - Both teams compete simultaneously.
 - Operators can add or subtract points for either team before starting the timer, while it is running or paused, and after it reaches zero, including after submission.
 - The timer reaching zero finishes the match. The team with the higher recorded score wins. Equal scores are a tie. Score corrections after the timer reaches zero recalculate the result.
@@ -59,48 +60,48 @@ Build the application using:
 - **Language:** TypeScript
 - **Build Tool:** Vite
 - **Styling:** Use a consistent, modern, responsive design with Helvetica Neue and a central colour palette in `src/theme.css`.
-- **Data Persistence:** Browser localStorage.
+- **Data Persistence:** Local JSON file on the host server.
 - **State Management:** React Context or another lightweight shared state solution.
-- **Cross-Tab Communication:** Browser BroadcastChannel API.
+- **Device Synchronization:** HTTP actions and server-sent events.
 
 ### 3.1 Architecture
 
-The application should be a single-page React application with three distinct routes:
+The application should be a single-page React application with four distinct routes:
 
 - `/display`
+- `/display-timer`
 - `/scoring`
 - `/admin`
 
 Each route must be independently accessible and capable of running in its own browser tab or window.
 
-All three routes must use the same underlying application data.
+All routes must use the same underlying application data.
 
 Use a central state management solution so that changes made on one page are immediately reflected on the other pages.
 
 ### 3.2 Local Data Storage
 
-Because the application will run on a single laptop, all data should be stored locally.
-
-Use localStorage to persist:
+The host server uses `data/lan-state.json` to persist:
 
 - Current match information.
 - Optional team names and leaderboard inclusion for completed performances.
 - Completed match history.
 - Leaderboard settings and exclusions.
 - Point values for both scoring actions.
+- Timer duration for the match clock and team timers.
 - Any other application settings.
 
-Data must persist when the browser is refreshed or closed and reopened.
+Data must persist across browser refreshes and server restarts. On first use, import existing saved data when the original scoring browser opens the tracker before any new changes are made.
 
 The application must not require an internet connection to function.
 
 The application should include sensible error handling for missing or invalid stored data.
 
-## 4. Cross-Tab and Cross-Window Synchronization
+## 4. Synchronization Across Devices
 
 This is a core requirement of the application.
 
-The Display Page, Scoring Page, and Admin Page will often be open simultaneously in separate browser tabs or windows on the same laptop.
+The display, Scoring, and Admin pages can be open simultaneously on separate devices or in different tabs on the same device.
 
 For example:
 
@@ -108,11 +109,11 @@ For example:
 - Another browser window is used by the match operator to control scoring.
 - A third browser tab is used to access the Admin Page.
 
-All three instances must remain synchronized.
+All instances must remain synchronized.
 
 ### 4.1 Synchronization Requirements
 
-Whenever data changes in one tab or window, all other open instances of the application must receive the update automatically.
+Whenever data changes on a device, all open instances of the application must receive the update automatically.
 
 This includes:
 
@@ -122,6 +123,7 @@ This includes:
 - Appearance changes.
 - Changes to names on completed performances.
 - Timer updates.
+- Timer duration changes.
 - Timer start, pause, and resume actions.
 - Match status changes.
 - Match submissions.
@@ -135,41 +137,17 @@ This includes:
 
 Users should not need to refresh a page to see changes.
 
-### 4.2 BroadcastChannel API
+### 4.2 Shared Actions
 
-Use the browser's BroadcastChannel API to communicate between open application instances.
+All connected devices can submit the same match, scoring, and admin actions over HTTP. The server validates each action against the current state and saves the resulting state.
 
-Create a shared communication channel, for example:
+### 4.3 Live Updates
 
-`ftc-score-tracker`
-
-Whenever an application instance makes a state-changing action:
-
-1. Update its local application state.
-2. Persist the updated data to localStorage.
-3. Broadcast a message containing the updated data or a description of the state change.
-4. Other open application instances receive the message.
-5. Those instances update their local state.
-6. React automatically re-renders the relevant UI.
-
-The BroadcastChannel implementation should be contained in a reusable service or shared state management layer rather than implemented separately on each page.
-
-### 4.3 LocalStorage Synchronization
-
-Use localStorage as the persistent source of application data.
-
-Also listen for the browser's `storage` event as a fallback synchronization mechanism.
-
-Important implementation details:
-
-- The `storage` event does not fire in the same browser tab that made the change.
-- BroadcastChannel should handle communication between the open application instances.
-- Each instance should update its own React state when it receives a valid update.
-- Avoid broadcasting messages in response to received messages, as this can create infinite update loops.
+The server sends the latest state to newly opened or reconnected pages and streams updates to all connected pages using server-sent events. Each page updates its React state through the same client store.
 
 ### 4.4 Avoiding Conflicting Updates
 
-The application should be designed to avoid inconsistent data if two tabs attempt to modify the application at approximately the same time.
+The application should be designed to avoid inconsistent data if two devices attempt to modify the application at approximately the same time.
 
 Requirements:
 
@@ -180,11 +158,7 @@ Requirements:
 - The application should have a clear strategy for resolving conflicting updates.
 - Match submissions must be protected against duplicate execution.
 
-Prefer broadcasting state-changing actions rather than allowing every tab to independently overwrite the entire application state.
-
-For example, a score update should identify the team, scoring action, and unique action ID. Apply the latest configured point value when saving the update.
-
-Where practical, use the Web Locks API to coordinate critical operations such as submitting matches or modifying persistent data.
+The server applies and saves one action at a time. Each score update identifies the match, team, scoring action, and unique request ID. The server applies the configured point value in effect when saving the update.
 
 The application should never silently overwrite a newer state with an older one.
 
@@ -192,7 +166,7 @@ The application should never silently overwrite a newer state with an older one.
 
 The timer requires special consideration because multiple tabs may be open simultaneously.
 
-The timer must have one authoritative state shared by all application instances.
+The server owns the authoritative state for the match timer and both team timers.
 
 Do not allow every tab to independently decrement and save the timer every second.
 
@@ -207,7 +181,7 @@ Instead:
 
 This prevents the timer from running faster when multiple tabs are open.
 
-When the timer reaches zero, only one application instance should perform the match-finished transition and broadcast the resulting state.
+When the timer reaches zero, the server performs the match-finished transition and sends the resulting state to connected pages.
 
 The timer must continue to behave correctly if the browser tab is temporarily inactive or throttled.
 
@@ -232,6 +206,7 @@ Users should be able to open each page independently.
 For example:
 
 - Open `/display` in one window.
+- Open `/display-timer` on a spectator screen for the team countdowns.
 - Open `/scoring` in another window.
 - Open `/admin` in another tab.
 
@@ -259,8 +234,7 @@ Display:
 - Red Team and Blue Team labels.
 - Red Team current score.
 - Blue Team current score.
-- Match timer with unpadded minutes, for example `2:00` or `0:09`.
-- An indication of which team is currently winning, or whether the match is tied.
+- Match timer sized to match the team scores, with unpadded minutes, for example `2:00` or `0:09`.
 
 The scores and timer must update immediately whenever they are changed on the Scoring Page.
 
@@ -269,6 +243,8 @@ The display should be visually clear and readable from a distance.
 #### B. Leaderboard
 
 Display a leaderboard of the highest-scoring individual team performances that were explicitly added after a match and are eligible after any leaderboard clear.
+
+Show today’s highest leaderboard score and its team name in a box above the leaderboard. Use the local day and the same ranking and eligibility rules as the daily leaderboard. Keep the box visible while the leaderboard rotates between views.
 
 Each leaderboard entry should show:
 
@@ -304,7 +280,11 @@ A team should be able to appear multiple times on the leaderboard if it achieves
 
 The leaderboard should display a configurable number of top entries, with a default of 10.
 
-### 5.2 Scoring Page
+### 5.2 Display Timer Page
+
+Use the Display Page layout with the Red and Blue countdowns in place of the live scores. The logos occupy the header. Keep both countdowns visible in every layout. Use the split layout when the regular Display Page is set to leaderboard only.
+
+### 5.3 Scoring Page
 
 The Scoring Page is the main interface used by match operators.
 
@@ -338,11 +318,11 @@ Scoring buttons remain available in every timer state. If the current match has 
 
 Provide a timer that:
 
-- Starts at 120 seconds.
+- Counts down from the duration saved in Admin when started.
 - Can be started.
 - Can be paused.
 - Can be resumed.
-- Can be reset to 120 seconds.
+- Can be reset to the configured duration.
 
 The timer should count down in seconds.
 
@@ -355,7 +335,11 @@ When the timer reaches zero:
 
 The timer should use accurate timestamp-based calculations rather than relying on the frequency of React rendering or interval callbacks.
 
+Give each team a separate countdown with Start, Pause, Resume, and Reset controls in its scoring panel. Each control affects that team’s timer only. Reset Match and Start Next Match prepare all timers to use the configured duration. Match submission uses the match clock.
+
 Provide optional match sounds controlled from the Scoring Page. An operator can enable sounds in one Scoring tab and hear a short confirmation beep. Play the bundled `ftc_match_start.mp3` when a match starts and `ftc_match_end.mp3` when it reaches zero. Let the operator mute sounds from that tab.
+
+On a page with sounds enabled, play the same end horn when either team timer reaches zero. Play one horn when both finish together.
 
 #### C. Match Controls
 
@@ -401,7 +385,7 @@ Only allow submission when the match is Finished.
 
 **Reset Match**
 
-- Resets the current match timer to 120 seconds.
+- Resets the match clock and both team timers to the configured duration.
 - Resets both team scores to zero.
 - Starts a fresh match attempt with a new match ID and blank team names.
 - Returns the match status to Not Started.
@@ -415,7 +399,7 @@ Ask for confirmation before resetting a match that has existing scores.
 - Only available after the current match has been submitted.
 - Creates a new match.
 - Resets both team scores to zero.
-- Resets the timer to 120 seconds.
+- Resets the match clock and both team timers to the configured duration.
 - Returns the match status to Not Started.
 - Starts with blank team names.
 - Preserves all previously submitted matches and leaderboard data.
@@ -434,7 +418,7 @@ If the submitted match is excluded by a leaderboard clear, direct the operator t
 
 Reset Match and Start Next Match clear any unfinished name entry. The live scoreboard continues to identify teams by colour.
 
-### 5.3 Admin Page
+### 5.4 Admin Page
 
 The Admin Page provides tools for managing match history and leaderboard data.
 
@@ -498,6 +482,8 @@ Provide a Points per action section where administrators can set and save the ba
 
 Align the two point fields and Save points button to the right within the settings panel.
 
+Provide a Timer duration setting in seconds. Accept whole seconds from 1 through 3,600. Ready timers display the new duration after saving. Running and paused timers retain their original timing. Submitted matches record the duration in effect when the match clock started.
+
 #### D. Appearance
 
 Provide a theme selector with Dark, Dark (offbrand), Navy, Light, and Light (offbrand) options. Dark is the default and replaces the old Inverse light option. On Display, Dark uses black panels and white leaderboard names. On Scoring and Admin, Dark uses black panels, aqua controls, and teal secondary text. Navy uses teal panels, a navy base, and a navy spectator timer area. Light uses a white base. Both offbrand options use red `#E94B4B` in place of hot pink. Save the selection and apply it across all open tabs, loading older Inverse light preferences as Dark.
@@ -513,6 +499,7 @@ The application should maintain the following core data structures.
 - Red team score.
 - Blue team score.
 - Remaining time.
+- Each team’s timer status and timing data.
 - Match status.
 - Match start timestamp.
 - Submission status.
@@ -569,7 +556,7 @@ Design requirements:
 - Use the event palette with the selected theme's colours. Give the Red and Blue score boxes thick team-colour outlines on the Display and Scoring Pages.
 - Fill the two add-point buttons with their team's colour on the Scoring Page.
 - Show the supplied FIRST Tech Challenge UK & Ireland and More Than Robots marks. Use black variants on white surfaces and white variants on dark surfaces.
-- Give the More Than Robots logo a larger display size beside the spectator timer.
+- Size both event logos to 80% of the spectator timer’s height, preserving their proportions when space is tight.
 - Use large, highly visible score displays.
 - Use wider digit spacing on scores and countdown timers.
 - Make scoring buttons easy to identify and operate quickly.
@@ -604,7 +591,7 @@ The application must handle the following situations:
 - Clearing the leaderboard must not delete match history.
 - Clearing the leaderboard must not cause old matches to reappear unexpectedly.
 - Restoring one match must leave all other excluded matches excluded.
-- The application must handle missing or corrupted localStorage data gracefully.
+- The application must create state when the server data file is missing and report an error if the file is corrupted.
 - Synchronization failures must be communicated clearly to the operator.
 
 ## 9. Acceptance Criteria
@@ -615,7 +602,7 @@ The application is considered complete when all of the following work:
 2. New and reset matches start with both teams at zero points. Starting the timer preserves points entered before it starts.
 3. Users can apply the configured ball value to either team, with a default of 1 point.
 4. Users can apply the configured hive value to either team, with a default of 20 points.
-5. The timer counts down from 120 seconds.
+5. Timers count down from the duration saved in Admin when started, with a default of 60 seconds.
 6. The timer can be paused and resumed.
 7. The timer automatically finishes the match at zero.
 8. Scoring is available before start, during play, while paused, after the timer finishes, and after submission. Post-submission scoring updates any existing history record and its published leaderboard entries.
@@ -631,9 +618,9 @@ The application is considered complete when all of the following work:
 18. Administrators can clear the leaderboard without deleting match history.
 19. After clearing the leaderboard, users can add named performances from newly submitted matches and restore older matches individually.
 20. Reset Match and Start Next Match work independently.
-21. Data persists across browser refreshes and browser restarts.
+21. Data persists across browser refreshes and server restarts.
 22. The application works entirely offline after installation/build.
-23. All three pages can run simultaneously in separate browser tabs or windows.
+23. All four pages can run simultaneously in separate browser tabs or windows.
 24. Changes made in one tab are reflected in all other tabs without refreshing.
 25. The timer remains synchronized across all open tabs.
 26. Simultaneous updates do not result in lost scores or inconsistent match history.
@@ -645,7 +632,9 @@ The application is considered complete when all of the following work:
 32. The Admin theme selector updates all pages and restores the chosen theme after refresh.
 33. Operators can subtract the configured ball or hive value from either team. Concurrent corrections preserve nonnegative scores, and corrections to submitted results update history and any published leaderboard entries.
 34. Administrators can delete all saved matches in one confirmed action, and all open tabs update the history and leaderboard.
-35. An enabled Scoring tab plays a single start cue and a single finish cue, even when timing comes from another tab. Timer resumes, resets, submissions, and page loads do not replay either cue.
+35. An enabled page plays a single start cue and a single finish cue, including for matches started on another device. Timer resumes, resets, submissions, and page loads do not replay either cue.
+36. Any device that can open the tracker can start or control a match, score, and use Admin. The timer continues if all browsers close.
+37. Red and Blue timers can start at different times from Scoring and count down independently on Display Timer. Each timer reaches zero even if the match clock is idle.
 
 ## 10. Implementation Instructions
 
@@ -658,8 +647,8 @@ Before implementing:
 1. Review the requirements.
 2. Establish the application architecture and data model.
 3. Plan the shared state management approach.
-4. Plan localStorage persistence.
-5. Plan BroadcastChannel synchronization.
+4. Plan local server persistence.
+5. Plan synchronization across devices.
 6. Define a strategy for handling conflicting updates.
 7. Plan timer synchronization.
 8. Plan the reusable components and page structure.
@@ -673,7 +662,7 @@ Prioritize correctness and reliability of:
 - Scoring.
 - Match management.
 - Timer functionality.
-- Cross-tab synchronization.
+- Synchronization across devices.
 - Data persistence.
 
 Do not leave placeholder buttons or non-functional controls.
@@ -683,7 +672,7 @@ Keep the application architecture modular, with reusable components and clearly 
 - UI components.
 - Application state.
 - Data persistence.
-- Cross-tab communication.
+- Communication between the server and connected devices.
 - Match and scoring logic.
 - Timer logic.
 - Leaderboard calculations.
@@ -693,8 +682,8 @@ Keep the application architecture modular, with reusable components and clearly 
 Test the complete match lifecycle, including:
 
 - Confirming team names start blank and the live scoreboard uses colour labels.
-- Opening all three pages in separate tabs.
-- Starting a match.
+- Opening all four pages across separate tabs and devices.
+- Starting a match from another device.
 - Scoring points before start, during play, while paused, after the timer finishes, and after submission.
 - Changing the ball and hive values and scoring with them in a separate tab.
 - Confirming live synchronization.
@@ -717,7 +706,7 @@ The finished application should be fully functional and ready to use.
 
 Ensure that:
 
-- All three pages work independently.
+- All four pages work independently.
 - All pages synchronize automatically.
 - Match history persists.
 - The leaderboard calculates correctly.

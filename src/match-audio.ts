@@ -1,3 +1,4 @@
+import { TEAMS } from './domain.ts'
 import type { AppState } from './domain.ts'
 
 type MatchCue = 'start' | 'finish'
@@ -14,6 +15,11 @@ export function matchCue(before: AppState, after: AppState): MatchCue | 'hive' |
   const current = after.current
   const sameMatch = previous.id === current.id
   if (current.timer.status === 'finished' && (!sameMatch || previous.timer.status !== 'finished')) return 'finish'
+  if (sameMatch && TEAMS.some(team => {
+    const previousTimer = previous.teamTimers[team]
+    const timer = current.teamTimers[team]
+    return timer.status === 'finished' && (previousTimer.status !== 'finished' || previousTimer.finishedAt !== timer.finishedAt)
+  })) return 'finish'
   if (current.startedAt !== null && (!sameMatch || previous.startedAt === null)) return 'start'
   if (sameMatch && current.hiveTips > previous.hiveTips) return 'hive'
   return null
@@ -22,7 +28,7 @@ export function matchCue(before: AppState, after: AppState): MatchCue | 'hive' |
 /** A short two-note chime, synthesized so no extra audio file is needed. */
 const TONES: Record<'enabled' | 'hive', { type: OscillatorType; notes: number[]; length: number; volume: number }> = {
   enabled: { type: 'triangle', notes: [660], length: .09, volume: .16 },
-  hive: { type: 'square', notes: [523, 784], length: .14, volume: .12 },
+  hive: { type: 'square', notes: [523, 784], length: .14, volume: 3 },
 }
 
 /**

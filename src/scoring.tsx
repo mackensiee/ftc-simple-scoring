@@ -4,9 +4,9 @@ import {
   DISPLAY_LAYOUT_LABELS, DISPLAY_LAYOUTS, LEADERBOARD_VIEW_LABELS, LEADERBOARD_VIEWS, MAX_TEAM_NAME_LENGTH, SCORING_ACTIONS, SCORING_LABELS,
   TEAMS, TEAM_LABELS,
 } from './domain.ts'
-import type { Action, AppState, CompletedMatch, Team } from './domain.ts'
+import type { Action, AppState, CompletedMatch, CurrentMatch, Team, TimerCommand } from './domain.ts'
 import { MatchSoundControl } from './match-sound-control.tsx'
-import { Confirm, MatchClock, number, PageHeading } from './ui.tsx'
+import { Confirm, MatchClock, number, PageHeading, TeamClock } from './ui.tsx'
 
 type ScoringProps = {
   state: AppState
@@ -19,6 +19,30 @@ const scoreRows = [
   { type: 'score', verb: 'add', sign: '+', labels: SCORING_LABELS },
   { type: 'unscore', verb: 'remove', sign: '−', labels: { ball: 'Descore ball', hive: 'Descore tip' } },
 ] as const
+const timerLabels = { start: 'Start', pause: 'Pause', resume: 'Resume' }
+
+function TeamTimerControls({ team, match, duration, disabled, run }: {
+  team: Team
+  match: CurrentMatch
+  duration: number
+  disabled: boolean
+  run: ScoringProps['run']
+}) {
+  const timer = match.teamTimers[team]
+  const label = `${TEAM_LABELS[team]} Timer`
+  const action = timer.status === 'ready' ? 'start' : timer.status === 'running' ? 'pause' : timer.status === 'paused' ? 'resume' : null
+  const control = (command: TimerCommand) => run({ type: 'teamTimer', matchId: match.id, team, command })
+
+  return (
+    <div className="team-timer-controls" role="group" aria-label={`${label} controls`}>
+      <TeamClock team={team} timer={timer} duration={duration} />
+      <div className="control-buttons">
+        {action && <button className="button primary small" type="button" onClick={() => control(action)} disabled={disabled}>{timerLabels[action]} {label}</button>}
+        {timer.status !== 'ready' && <button className="button small" type="button" onClick={() => control('reset')} disabled={disabled}>Reset {label}</button>}
+      </div>
+    </div>
+  )
+}
 
 /**
  * Team name or member usernames for this match. Saved when the field loses focus or Enter is pressed, so typing
@@ -131,7 +155,6 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
   const record = match.submitted ? state.history.find(item => item.id === matchId) : undefined
   const excluded = record && state.leaderboard.excludedMatchIds.includes(record.id)
   const timerAction = status === 'ready' ? 'start' : status === 'running' ? 'pause' : status === 'paused' ? 'resume' : null
-  const timerLabel = { start: 'Start Match', pause: 'Pause Match', resume: 'Resume Match' }
 
   const awaitingSubmit = status === 'finished' && !match.submitted
 
@@ -149,7 +172,10 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
   return (
     <main className="page" id="main">
       <PageHeading title="Match scoring">
-        <a className="button" href="/display" target="_blank" rel="noopener">Open live display</a>
+        <div className="control-buttons">
+          <a className="button" href="/display" target="_blank" rel="noopener">Open live display</a>
+          <a className="button" href="/display-timer" target="_blank" rel="noopener">Open Display Timer</a>
+        </div>
       </PageHeading>
       <section className="scoring-grid" aria-label="Scoring and match timer">
         {TEAMS.map(team => (
@@ -180,18 +206,19 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
                 </div>
               ))}
             </div>
+            <TeamTimerControls team={team} match={match} duration={state.matchDuration} disabled={disabled} run={run} />
           </div>
         ))}
         <section className="panel timer-panel" aria-label="Match clock">
           <h2>Match clock</h2>
-          <MatchClock match={match} />
-          {timerAction && <button className="button primary timer-action" type="button" onClick={() => run({ type: timerAction, matchId })} disabled={disabled}>{timerLabel[timerAction]}</button>}
+          <MatchClock match={match} duration={state.matchDuration} />
+          {timerAction && <button className="button primary timer-action" type="button" onClick={() => run({ type: timerAction, matchId })} disabled={disabled}>{timerLabels[timerAction]} Match</button>}
         </section>
       </section>
       <section className="panel match-controls" aria-labelledby="match-controls">
         <h2 id="match-controls">Match controls</h2>
         <div className="control-buttons">
-          <MatchSoundControl state={state} disabled={disabled} />
+          <MatchSoundControl state={state} disabled={disabled} exclusive={Boolean(navigator.locks)} />
           <button className="button" type="button" onClick={requestReset} disabled={disabled}>Reset Match</button>
           <button className={`button ${awaitingSubmit ? 'primary' : ''}`} type="button" onClick={() => run({ type: 'submit', matchId })} disabled={disabled || !awaitingSubmit}>Submit Match</button>
           <button className={`button ${match.submitted ? 'primary' : ''}`} type="button" onClick={requestNext} disabled={disabled || status !== 'finished'}>Start Next Match</button>
@@ -255,7 +282,7 @@ export function ScoringPage({ state, disabled, dispatch, run }: ScoringProps) {
           onClose={() => setResetTarget(null)}
           onConfirm={() => dispatch({ type: 'reset', matchId: resetTarget, confirmed: true })}
         >
-          The current scores will return to zero and the clock to the full match time. Saved results stay in match history.
+          The current scores will return to zero and all timers to the full match time. Saved results stay in match history.
         </Confirm>
       )}
       {skipTarget && (

@@ -17,20 +17,25 @@ Keep the local server running during the event. After installation and build, th
 | Page | Address |
 | --- | --- |
 | Display | [127.0.0.1:4173/display](http://127.0.0.1:4173/display) |
+| Display Timer | [127.0.0.1:4173/display-timer](http://127.0.0.1:4173/display-timer) |
 | Scoring | [127.0.0.1:4173/scoring](http://127.0.0.1:4173/scoring) |
 | Admin | [127.0.0.1:4173/admin](http://127.0.0.1:4173/admin) |
 
-Use the same browser profile and addresses for all three pages. You can open Display in a separate window and move it to a projector or second screen. Match data is saved in that browser profile. Use a browser with Web Locks support so multiple operator tabs can write safely.
+On another device connected to the same network, replace `127.0.0.1` with the host laptop’s local IP address, for example `http://192.168.1.50:4173/scoring`. Any device that can reach the tracker can start a match, score, and use Admin. All open pages share the same timers, scores, history, and settings.
 
-The browser stores live scores and submitted match history in localStorage under the key `ftc-score-tracker` for `http://127.0.0.1:4173`. Use **Admin → Export CSV** to save a file of submitted results.
+On Scoring, choose **Open Display Timer** to open the spectator screen with Red and Blue countdowns. Use **Start Red Timer** and **Start Blue Timer** under each team’s scoring buttons. Each countdown can be paused, resumed, or reset independently.
+
+In **Admin → Timer duration**, enter the starting time in seconds and select **Save duration**. The default is `60` seconds. The setting applies to the match clock and both team timers. Running and paused countdowns keep their original timing.
+
+The server saves match data and settings in `data/lan-state.json`. When upgrading from browser storage, open the tracker in the original scoring browser at its original address before making any changes. The server imports that browser’s saved data on first use. Use **Admin → Export CSV** to download submitted results.
 
 Use **Descore ball** or **Descore tip** below the scoring buttons to subtract that action’s configured points. A correction requires the team to have enough points.
 
 ### Match sounds
 
-In **Scoring → Match controls**, click **Enable sounds** in the tab that will stay open during the match. A short beep confirms that audio is ready. **Mute sounds** releases audio so another Scoring tab can take over. Enable sounds again after reloading.
+On the device connected to the speakers, click **Unmute sound** on Display or Display Timer, or **Enable sounds** under **Scoring → Match controls**. A short beep confirms that audio is ready. The enabled page plays cues for timers controlled from any device. Enable sounds again after reloading.
 
-The app plays `ftc_match_start.mp3` at the start and `ftc_match_end.mp3` at zero. Both files are bundled for offline use from [src/assets](src/assets). Replace the files and rebuild to change the cues.
+The app plays `ftc_match_start.mp3` when the match clock starts and `ftc_match_end.mp3` when the match clock, Red timer, or Blue timer reaches zero. Timers that finish together play one horn. Both files are bundled for offline use from [src/assets](src/assets). Replace the files and rebuild to change the cues.
 
 Submit a finished match to save both scores. You can then name and add either team’s score to the leaderboard. In Admin, clearing the leaderboard keeps history and allows individual matches to be restored.
 
@@ -44,6 +49,6 @@ Edit the brand palette at the top of [src/theme.css](src/theme.css). The themes 
 
 ## Development
 
-Run `npm run dev` for the development server or `npm test` for the rules and synchronization tests. The development server and built app use the same address so both can read the same saved match history.
+Run `npm run dev` for the development server or `npm test` for the rules and synchronization tests. The development server and built app use the same port and data file.
 
-See [Future improvements](FUTURE_IMPROVEMENTS.md) for the multi-device scoring plan and backup ideas.
+See [Future improvements](FUTURE_IMPROVEMENTS.md) for backup and event rehearsal ideas.

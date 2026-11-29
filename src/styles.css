@@ -143,6 +143,17 @@ nav a[aria-current] { color: var(--nav-current-text); background: var(--nav-curr
 }
 .scoring-team .score-value { font-size: clamp(4.7rem, 10vw, 7.8rem); padding-block: .65rem 1.25rem; }
 .score-actions { display: grid; gap: .6rem; margin-top: auto; }
+.team-timer-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  border-block-start: 1px solid var(--line);
+  margin-block-start: .8rem;
+  padding-block-start: .8rem;
+}
+.team-timer-controls .clock-value { font-size: clamp(1.4rem, 3.4vw, 2.5rem); }
 .score-action-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
 .score-button {
   display: flex;
@@ -249,16 +260,13 @@ nav a[aria-current] { color: var(--nav-current-text); background: var(--nav-curr
 .field { display: grid; align-content: start; gap: clamp(1rem, 3vw, 2rem); padding: clamp(.9rem, 2.7vw, 2rem); background: var(--field-bg); border-color: var(--field-line); }
 .display-clock {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 3fr) auto minmax(0, 2fr);
   align-items: center;
   justify-items: center;
   gap: clamp(.3rem, 1.2vw, 1rem);
 }
-.display-clock .event-logo { height: clamp(3rem, 8.35vw, 7.5rem); }
-.display-clock [data-logo='mtr'] { height: clamp(3.5rem, 10.8vw, 9.5rem); }
 .field .match-clock { padding-block: .35rem .8rem; color: var(--field-text); }
 .field .clock-value { font-size: clamp(4rem, 8vw, 8rem); }
-.field .team-tag { font-size: clamp(.9rem, 1.35vw, 1.15rem); }
 .display-scores { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.8rem, 2.2vw, 1.5rem); }
 .field-team {
   display: grid;
@@ -321,8 +329,8 @@ nav a[aria-current] { color: var(--nav-current-text); background: var(--nav-curr
 .theme-option input:focus-visible { outline: none; }
 .theme-options:disabled .theme-option { cursor: default; }
 .limit-form input { width: 6rem; }
-.points-form { justify-content: flex-end; margin-inline-start: auto; max-width: 100%; }
-.points-form .field-label { width: min(8rem, 100%); }
+.settings-value-form { justify-content: flex-end; margin-inline-start: auto; max-width: 100%; }
+.settings-value-form .field-label { width: min(8rem, 100%); }
 .history-panel { margin-top: 1rem; }
 .history-panel > .section-heading { padding: 1.15rem 1.25rem; align-items: center; flex-wrap: wrap; }
 .history-actions { align-items: center; }
@@ -421,7 +429,7 @@ code { font-family: inherit; color: var(--id-text); }
 
 @media (max-width: 42rem) {
   .header-inner { grid-template-columns: 1fr auto; gap: .4rem .75rem; }
-  .header-inner nav { grid-row: 2; grid-column: 1 / -1; margin-left: -.45rem; }
+  .header-inner nav { grid-row: 2; grid-column: 1 / -1; margin-left: -.45rem; flex-wrap: wrap; }
   nav a { padding: .52rem .75rem; }
   .sync-status { grid-row: 1; grid-column: 2; }
   .publish-grid { grid-template-columns: 1fr; }
@@ -494,15 +502,17 @@ code { font-family: inherit; color: var(--id-text); }
 
 /* Match: logos and clock across the top, the two scores fill the rest. */
 :root[data-page='display'] .field {
+  --display-number-size: clamp(2.5rem, min(30vmin, 13vw), 22rem);
   grid-template-rows: auto minmax(0, 1fr);
   align-content: stretch;
   gap: clamp(.4rem, 2vmin, 1.5rem);
   padding: clamp(.5rem, 2vmin, 1.75rem);
 }
-:root[data-page='display'] .display-clock .event-logo { height: clamp(2rem, 11vmin, 9rem); }
-:root[data-page='display'] .display-clock [data-logo='mtr'] { height: clamp(2.4rem, 13vmin, 11rem); }
+:root[data-page='display'] [data-layout='match'] .field { --display-number-size: clamp(3rem, min(34vmin, 17vw), 28rem); }
+:root[data-page='display'] .display-clock .event-logo { height: calc(var(--display-number-size) * .8); align-self: start; }
+:root[data-page='display'] .team-timer-display .display-clock { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 :root[data-page='display'] .field .match-clock { padding-block: 0; }
-:root[data-page='display'] .field .clock-value { font-size: clamp(2.5rem, min(13vmin, 9vw), 11rem); }
+:root[data-page='display'] .field :is(.clock-value, .score-value) { font-size: var(--display-number-size); }
 :root[data-page='display'] .display-scores { min-height: 0; align-items: stretch; gap: clamp(.4rem, 2vmin, 1.5rem); }
 :root[data-page='display'] .field-team { min-height: 0; padding: clamp(.4rem, 2vmin, 1.5rem); gap: clamp(.2rem, 1vmin, .8rem); }
 :root[data-page='display'] .field-team h2 { font-size: clamp(1rem, 5vmin, 3.5rem); }
@@ -514,28 +524,87 @@ code { font-family: inherit; color: var(--id-text); }
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-:root[data-page='display'] .field-team .score-value { font-size: clamp(2.5rem, min(30vmin, 13vw), 22rem); padding: 0; line-height: 1; }
-:root[data-page='display'] [data-layout='match'] .field .clock-value { font-size: clamp(3rem, min(17vmin, 14vw), 15rem); }
-:root[data-page='display'] [data-layout='match'] .field-team .score-value { font-size: clamp(3rem, min(34vmin, 17vw), 28rem); }
+:root[data-page='display'] .field-team .score-value { padding: 0; line-height: 1; }
+:root[data-page='display'] .team-timer-display .field-team { container-type: inline-size; }
+:root[data-page='display'] .team-timer-display .field-team .clock-value {
+  font-size: min(var(--display-number-size), 45cqi);
+  text-align: center;
+}
+:root[data-page='display'] .team-timer-display .field-team .clock-value[data-wide] {
+  font-size: min(var(--display-number-size), 36cqi);
+}
 
-/* Leaderboard: fills its panel; rows are sized so about ten fit the height. */
-:root[data-page='display'] .leaderboard { display: flex; flex-direction: column; padding: clamp(.6rem, 2.2vmin, 2rem); }
+/* Keep the day's high score visible while the leaderboard rotates below it. */
+.leaderboard-stack {
+  --leaderboard-font-scale: 2;
+  display: grid;
+  grid-template-rows: fit-content(60%) minmax(0, 1fr);
+  gap: inherit;
+  min-width: 0;
+  min-height: 0;
+}
+.daily-best {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) fit-content(65%);
+  align-items: center;
+  gap: .25rem clamp(.5rem, 1.6vmin, 1.25rem);
+  align-content: start;
+  overflow: auto;
+  padding: clamp(.5rem, 1.65vmin, 1.35rem) clamp(.6rem, 2.2vmin, 2rem);
+  background: var(--surface);
+  border-inline-start: .3rem solid var(--accent);
+}
+.daily-best h2 {
+  grid-column: 1 / -1;
+  font-size: calc(clamp(1rem, 2.7vmin, 2rem) * var(--leaderboard-font-scale));
+  line-height: 1.1;
+  overflow-wrap: anywhere;
+}
+.daily-best-name {
+  font-size: calc(clamp(.85rem, 2.4vmin, 1.8rem) * var(--leaderboard-font-scale) * 1.1);
+  line-height: 1.1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.daily-best-score {
+  font-size: calc(clamp(1.65rem, 6vmin, 4.5rem) * var(--leaderboard-font-scale));
+  line-height: 1;
+  font-weight: 800;
+  font-variant-numeric: var(--tabular);
+  letter-spacing: var(--digit-spacing);
+  overflow-wrap: anywhere;
+  text-align: end;
+}
+:root[data-page='display'] .leaderboard { display: flex; flex-direction: column; min-height: 0; overflow: hidden; padding: clamp(.6rem, 2.2vmin, 2rem); }
 :root[data-page='display'] .leaderboard-panel { display: flex; flex: 1; flex-direction: column; min-height: 0; }
-:root[data-page='display'] .leaderboard h2 { font-size: clamp(1rem, 4.2vmin, 3.2rem); }
-:root[data-page='display'] .leaderboard .muted { font-size: clamp(.8rem, 2.4vmin, 1.6rem); }
+:root[data-page='display'] .leaderboard .section-heading { flex-wrap: wrap; row-gap: .25rem; }
+:root[data-page='display'] .leaderboard h2 { font-size: calc(clamp(1.15rem, 4.8vmin, 3.6rem) * var(--leaderboard-font-scale)); line-height: 1; overflow-wrap: anywhere; }
+:root[data-page='display'] .leaderboard .muted { font-size: calc(clamp(.9rem, 2.75vmin, 1.85rem) * var(--leaderboard-font-scale)); }
 :root[data-page='display'] .leaderboard-list { margin-top: clamp(.3rem, 1.2vmin, .9rem); }
-:root[data-page='display'] .leaderboard-list li { padding: .32em 0; line-height: 1.2; font-size: clamp(.85rem, min(3.6vh, 2.1vw), 2.6rem); }
-:root[data-page='display'] [data-layout='leaderboard'] .leaderboard-list li { font-size: clamp(.95rem, min(3.9vh, 4.2vw), 3.4rem); }
+:root[data-page='display'] .leaderboard-list li {
+  --leaderboard-row-font: clamp(1rem, min(4.4vh, 2.5vw), 3.2rem);
+  grid-template-columns: auto minmax(0, 1fr) fit-content(55%);
+  padding: .12em 0;
+  line-height: 1.15;
+  font-size: calc(var(--leaderboard-row-font) * var(--leaderboard-font-scale));
+}
+:root[data-page='display'] [data-layout='leaderboard'] .leaderboard-list li { --leaderboard-row-font: clamp(1.1rem, min(4.9vh, 5vw), 4.1rem); }
+:root[data-page='display'] .leaderboard-rank { padding-inline-end: clamp(.4rem, .2em, 1.5rem); }
+:root[data-page='display'] .leaderboard-list strong { overflow-wrap: anywhere; text-align: end; }
+:root[data-page='display'] .leaderboard-panel > .leaderboard-list { min-height: 0; overflow-y: auto; }
+:root[data-page='display'] .leaderboard-recent-rows { display: flex; flex: 1; flex-direction: column; min-height: 0; }
 :root[data-page='display'] .leaderboard-scroll { flex: 1; min-height: 0; overflow: hidden; }
 :root[data-page='display'] .leaderboard-scroll .leaderboard-list { margin-top: 0; }
-:root[data-page='display'] .leaderboard-pinned { border-bottom: 2px solid var(--line); }
+:root[data-page='display'] .leaderboard-pinned { min-height: 0; overflow-y: auto; border-bottom: 2px solid var(--line); }
+:root[data-page='display'] .leaderboard-pinned:has(+ .leaderboard-scroll) { max-height: 65%; }
 :root[data-page='display'] .leaderboard-pinned li { font-weight: 700; }
 
 /* Portrait screens: stack the match above the leaderboard. */
 @media (orientation: portrait) {
   :root[data-page='display'] .display-grid[data-layout='split'] { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr); }
-  :root[data-page='display'] [data-layout='split'] .leaderboard-list li { font-size: clamp(.8rem, min(1.8vh, 3.6vw), 2.2rem); }
-  :root[data-page='display'] [data-layout='split'] .field-team .score-value { font-size: clamp(2.5rem, min(16vh, 22vw), 18rem); }
+  :root[data-page='display'] [data-layout='split'] .leaderboard-list li { --leaderboard-row-font: clamp(.9rem, min(2vh, 4.2vw), 2.5rem); }
+  :root[data-page='display'] [data-layout='split'] .field { --display-number-size: clamp(2.5rem, min(16vh, 22vw), 18rem); }
 }
 
 /* Leaderboard entrance: the panel fades in and rows slide in one after another. */

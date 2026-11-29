@@ -26,7 +26,7 @@ function Row({ entry, rank, index }: { entry: Entry; rank: number; index: number
 }
 
 /**
- * Fills the space under the pinned rows (sized in CSS so about ten rows show), holds, scrolls slowly to the
+ * Fills the space under the pinned rows, holds, scrolls slowly to the
  * bottom, holds again, and reports `onDone`. If everything fits, it holds for TODAY_PHASE_MS instead.
  */
 function ScrollingRows({ entries, firstRank, onDone }: { entries: Entry[]; firstRank: number; onDone: () => void }) {
@@ -49,7 +49,7 @@ function ScrollingRows({ entries, firstRank, onDone }: { entries: Entry[]; first
 
     function start() {
       const distance = element ? element.scrollHeight - element.clientHeight : 0
-      if (!element || distance <= 0) {
+      if (!element || element.clientHeight === 0 || distance <= 0) {
         timer = window.setTimeout(() => done.current(), TODAY_PHASE_MS - SCROLL_HOLD_MS)
         return
       }
@@ -92,9 +92,7 @@ function Empty({ children }: { children: string }) {
   return <p className="leaderboard-empty muted">{children}</p>
 }
 
-function TodayBoard({ state, now, rotating }: { state: AppState; now: number; rotating: boolean }) {
-  const limit = rotating ? Math.min(ROTATE_TODAY_TOP, state.leaderboard.limit) : state.leaderboard.limit
-  const entries = leaderboardEntries(state, { since: periodStart('today', now), limit })
+function TodayBoard({ entries, limit, rotating }: { entries: Entry[]; limit: number; rotating: boolean }) {
   return (
     <>
       <Heading title={rotating ? `Top ${ROTATE_TODAY_TOP} today` : 'Best of today'} caption={rotating ? 'Best of today' : `Top ${number.format(limit)}`} />
@@ -123,12 +121,12 @@ function RecentBoard({ state, now, onDone }: { state: AppState; now: number; onD
     <>
       <Heading title="Last 30 minutes" caption={`Resets ${resetTime.format(since + RECENT_WINDOW)}`} />
       {entries.length ? (
-        <>
+        <div className="leaderboard-recent-rows">
           <ol className="leaderboard-list leaderboard-pinned" role="list">
             {pinned.map((entry, index) => <Row key={`${entry.matchId}-${entry.team}`} entry={entry} rank={index + 1} index={index} />)}
           </ol>
           {rest.length > 0 && <ScrollingRows entries={rest} firstRank={RECENT_PINNED + 1} onDone={onDone} />}
-        </>
+        </div>
       ) : <Empty>No scores added in the last 30 minutes yet.</Empty>}
     </>
   )
@@ -142,6 +140,9 @@ export function LeaderboardBoard({ state, now }: { state: AppState; now: number 
   const rotating = state.leaderboard.view === 'rotate'
   const [phase, setPhase] = useState<{ period: LeaderboardPeriod; cycle: number }>({ period: 'today', cycle: 0 })
   const period = rotating ? phase.period : 'today'
+  const todayLimit = rotating ? Math.min(ROTATE_TODAY_TOP, state.leaderboard.limit) : state.leaderboard.limit
+  const todayEntries = leaderboardEntries(state, { since: periodStart('today', now), limit: todayLimit })
+  const dailyBest = todayEntries[0]
 
   useEffect(() => {
     if (!rotating || phase.period !== 'today') return
@@ -152,13 +153,20 @@ export function LeaderboardBoard({ state, now }: { state: AppState; now: number 
   const [backToToday] = useState(() => () => setPhase(current => ({ period: 'today', cycle: current.cycle + 1 })))
 
   return (
-    <section className="panel leaderboard" aria-labelledby="leaderboard-heading">
-      {/* Keyed by phase so each switch replays the entrance animation and restarts the scroll from the top. */}
-      <div className="leaderboard-panel" key={`${period}-${rotating ? phase.cycle : 0}`}>
-        {period === 'recent'
-          ? <RecentBoard state={state} now={now} onDone={backToToday} />
-          : <TodayBoard state={state} now={now} rotating={rotating} />}
-      </div>
-    </section>
+    <div className="leaderboard-stack">
+      <section className="panel daily-best" aria-labelledby="daily-best-heading">
+        <h2 id="daily-best-heading">Highest score today</h2>
+        <p className="daily-best-name">{dailyBest?.name ?? 'No scores posted yet'}</p>
+        {dailyBest && <strong className="daily-best-score">{number.format(dailyBest.score)}</strong>}
+      </section>
+      <section className="panel leaderboard" aria-labelledby="leaderboard-heading">
+        {/* Keyed by phase so each switch replays the entrance animation and restarts the scroll from the top. */}
+        <div className="leaderboard-panel" key={`${period}-${rotating ? phase.cycle : 0}`}>
+          {period === 'recent'
+            ? <RecentBoard state={state} now={now} onDone={backToToday} />
+            : <TodayBoard entries={todayEntries} limit={todayLimit} rotating={rotating} />}
+        </div>
+      </section>
+    </div>
   )
 }

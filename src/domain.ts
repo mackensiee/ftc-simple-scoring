@@ -1,4 +1,5 @@
 export const MATCH_DURATION = 60_000
+export const MAX_MATCH_DURATION = 60 * 60_000
 export const DEFAULT_LEADERBOARD_LIMIT = 10
 export const TEAMS = ['red', 'blue'] as const
 export const TEAM_LABELS = { red: 'Red', blue: 'Blue' }
@@ -18,6 +19,7 @@ export const ROTATE_TODAY_TOP = 5
 export const DISPLAY_LAYOUTS = ['split', 'match', 'leaderboard'] as const
 export const DISPLAY_LAYOUT_LABELS = { split: 'Match + leaderboard', match: 'Match only', leaderboard: 'Leaderboard only' }
 export const DEFAULT_DISPLAY_LAYOUT = 'split'
+export const TIMER_COMMANDS = ['start', 'pause', 'resume', 'reset'] as const
 
 export type Team = typeof TEAMS[number]
 export type TeamPair<T> = Record<Team, T>
@@ -28,6 +30,7 @@ export type LeaderboardView = typeof LEADERBOARD_VIEWS[number]
 export type LeaderboardPeriod = 'today' | 'recent'
 export type DisplayLayout = typeof DISPLAY_LAYOUTS[number]
 export type Result = Team | 'tie'
+export type TimerCommand = typeof TIMER_COMMANDS[number]
 export type Timer =
   | { status: 'ready' }
   | { status: 'running'; remaining: number; since: number }
@@ -42,8 +45,11 @@ export type CurrentMatch = {
   hiveTips: number
   scores: TeamPair<number>
   startedAt: number | null
+  /** Configured duration captured at Start Match. Older saves used the fixed default. */
+  duration?: number
   submitted: boolean
   timer: Timer
+  teamTimers: TeamPair<Timer>
 }
 
 export type CompletedMatch = {
@@ -68,6 +74,7 @@ export type AppState = {
   history: CompletedMatch[]
   leaderboard: { limit: number; excludedMatchIds: string[]; view: LeaderboardView }
   scoring: ScoringPoints
+  matchDuration: number
   theme: Theme
   displayLayout: DisplayLayout
   /** Set to SCORING_VERSION once saved points have been moved off the original 1 / 20 defaults. */
@@ -77,6 +84,7 @@ export type AppState = {
 export type Action =
   | { type: 'start' | 'pause' | 'resume' | 'expire' | 'submit' | 'next'; matchId: string }
   | { type: 'reset'; matchId: string; confirmed: boolean }
+  | { type: 'teamTimer'; matchId: string; team: Team; command: TimerCommand }
   | { type: 'score' | 'unscore'; matchId: string; team: Team; kind: ScoringAction }
   | { type: 'publish'; matchId: string; team: Team; name: string }
   | { type: 'setTeamName'; matchId: string; team: Team; name: string }
@@ -89,11 +97,16 @@ export type Action =
   | { type: 'setLeaderboardView'; view: LeaderboardView }
   | { type: 'setDisplayLayout'; layout: DisplayLayout }
   | { type: 'setScoring'; points: Partial<ScoringPoints> }
+  | { type: 'setMatchDuration'; duration: number }
   | { type: 'setTheme'; theme: Theme }
 
 export class ActionError extends Error {}
 
 export const MAX_TEAM_NAME_LENGTH = 80
+
+export function createTeamTimers(): TeamPair<Timer> {
+  return { red: { status: 'ready' }, blue: { status: 'ready' } }
+}
 
 const newMatch = (id: string): CurrentMatch => ({
   id,
@@ -103,6 +116,7 @@ const newMatch = (id: string): CurrentMatch => ({
   startedAt: null,
   submitted: false,
   timer: { status: 'ready' },
+  teamTimers: createTeamTimers(),
 })
 
 export function createState(id: string, now: number): AppState {
@@ -116,15 +130,16 @@ export function createState(id: string, now: number): AppState {
     history: [],
     leaderboard: { limit: DEFAULT_LEADERBOARD_LIMIT, excludedMatchIds: [], view: DEFAULT_LEADERBOARD_VIEW },
     scoring: { ...DEFAULT_SCORING },
+    matchDuration: MATCH_DURATION,
     theme: DEFAULT_THEME,
     displayLayout: DEFAULT_DISPLAY_LAYOUT,
     scoringVersion: SCORING_VERSION,
   }
 }
 
-export function remainingTime(timer: Timer, now: number): number {
+export function remainingTime(timer: Timer, now: number, duration = MATCH_DURATION): number {
   switch (timer.status) {
-    case 'ready': return MATCH_DURATION
+    case 'ready': return duration
     case 'running': return Math.max(0, timer.remaining - Math.max(0, now - timer.since))
     case 'paused': return timer.remaining
     case 'finished': return 0
@@ -140,6 +155,10 @@ export function validScore(score: unknown): score is number {
   return typeof score === 'number' && Number.isSafeInteger(score) && score >= 0
 }
 
+export function validMatchDuration(duration: unknown): duration is number {
+  return validScore(duration) && duration >= 1000 && duration <= MAX_MATCH_DURATION && duration % 1000 === 0
+}
+
 export function validLeaderboardView(view: unknown): view is LeaderboardView {
   return LEADERBOARD_VIEWS.some(option => option === view)
 }
@@ -152,14 +171,31 @@ export function validTheme(theme: unknown): theme is Theme {
   return THEMES.some(option => option === theme)
 }
 
+function controlTimer(timer: Timer, command: TimerCommand, now: number, duration: number): Timer {
+  switch (command) {
+    case 'start':
+      return timer.status === 'ready' ? { status: 'running', since: now, remaining: duration } : timer
+    case 'pause':
+      return timer.status === 'running' ? { status: 'paused', remaining: remainingTime(timer, now) } : timer
+    case 'resume':
+      return timer.status === 'paused' ? { ...timer, status: 'running', since: now } : timer
+    case 'reset':
+      return timer.status === 'ready' ? timer : { status: 'ready' }
+  }
+}
+
+function finishTimer(timer: Timer, now: number): Timer {
+  if (timer.status !== 'running' || remainingTime(timer, now) > 0) return timer
+  return { status: 'finished', finishedAt: timer.since + timer.remaining }
+}
+
 export function finishExpired(state: AppState, now: number): AppState {
   const { current } = state
-  const { timer } = current
-  if (timer.status !== 'running' || remainingTime(timer, now) > 0) return state
-  return {
-    ...state,
-    current: { ...current, timer: { status: 'finished', finishedAt: timer.since + timer.remaining } },
-  }
+  const timer = finishTimer(current.timer, now)
+  const red = finishTimer(current.teamTimers.red, now)
+  const blue = finishTimer(current.teamTimers.blue, now)
+  if (timer === current.timer && red === current.teamTimers.red && blue === current.teamTimers.blue) return state
+  return { ...state, current: { ...current, timer, teamTimers: { red, blue } } }
 }
 
 function replaceRecord(state: AppState, record: CompletedMatch): AppState {
@@ -181,14 +217,19 @@ export function applyAction(state: AppState, action: Action, now: number, update
     case 'expire':
       return finishExpired(state, now)
     case 'start':
-      if (timer.status !== 'ready') return state
-      return { ...state, current: { ...current, startedAt: now, timer: { status: 'running', since: now, remaining: MATCH_DURATION } } }
     case 'pause':
-      if (timer.status !== 'running') return state
-      return { ...state, current: { ...current, timer: { status: 'paused', remaining: remainingTime(timer, now) } } }
-    case 'resume':
-      if (timer.status !== 'paused') return state
-      return { ...state, current: { ...current, timer: { ...timer, status: 'running', since: now } } }
+    case 'resume': {
+      const next = controlTimer(timer, action.type, now, state.matchDuration)
+      if (next === timer) return state
+      const started = action.type === 'start' ? { startedAt: now, duration: state.matchDuration } : {}
+      return { ...state, current: { ...current, ...started, timer: next } }
+    }
+    case 'teamTimer': {
+      const { team, command } = action
+      const next = controlTimer(current.teamTimers[team], command, now, state.matchDuration)
+      if (next === current.teamTimers[team]) return state
+      return { ...state, current: { ...current, teamTimers: { ...current.teamTimers, [team]: next } } }
+    }
     case 'reset':
       if (!action.confirmed && (current.scores.red || current.scores.blue)) {
         throw new ActionError('Points were added in another tab. Confirm the reset to clear them.')
@@ -222,7 +263,7 @@ export function applyAction(state: AppState, action: Action, now: number, update
         included: { red: Boolean(names.red), blue: Boolean(names.blue) },
         finishedAt: timer.finishedAt,
         submittedAt: now,
-        duration: MATCH_DURATION,
+        duration: current.duration ?? MATCH_DURATION,
         result: matchResult(current.scores),
         revision: state.revision + 1,
       }
@@ -314,6 +355,9 @@ export function applyAction(state: AppState, action: Action, now: number, update
       if (SCORING_ACTIONS.every(kind => scoring[kind] === state.scoring[kind])) return state
       return { ...state, scoring }
     }
+    case 'setMatchDuration':
+      if (!validMatchDuration(action.duration)) throw new ActionError(`Enter a whole number of seconds from 1 to ${MAX_MATCH_DURATION / 1000}.`)
+      return state.matchDuration === action.duration ? state : { ...state, matchDuration: action.duration }
     case 'setTheme':
       if (!validTheme(action.theme)) throw new ActionError('Choose an available appearance theme.')
       return state.theme === action.theme ? state : { ...state, theme: action.theme }

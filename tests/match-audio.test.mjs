@@ -25,6 +25,27 @@ test('sound cues follow match starts and finishes without replaying on resume or
   assert.equal(matchCue(running, { ...finished, generation: 'recovered' }), null)
 })
 
+test('each team countdown triggers the finish cue at its own deadline', () => {
+  const now = 1000
+  const ready = createState('first', now)
+  const act = (state, team, command, at) => applyAction(state, {
+    type: 'teamTimer', matchId: state.current.id, team, command,
+  }, at, command)
+  const redStarted = act(ready, 'red', 'start', now)
+  const bothStarted = act(redStarted, 'blue', 'start', now + 4000)
+  const redFinished = finishExpired(bothStarted, now + MATCH_DURATION)
+  const bothFinished = finishExpired(redFinished, now + MATCH_DURATION + 4000)
+  const redReset = act(redFinished, 'red', 'reset', now + MATCH_DURATION)
+
+  assert.equal(matchCue(ready, redStarted), null)
+  assert.equal(matchCue(redStarted, bothStarted), null)
+  assert.equal(matchCue(bothStarted, redFinished), 'finish')
+  assert.equal(matchCue(redFinished, bothFinished), 'finish')
+  assert.equal(matchCue(bothFinished, bothFinished), null)
+  assert.equal(matchCue(redFinished, redReset), null)
+  assert.equal(bothFinished.current.timer.status, 'ready')
+})
+
 test('one Scoring tab loads both MP3s, plays the corresponding cues, and releases audio', async t => {
   const contexts = []
   const played = []
@@ -159,9 +180,20 @@ test('the Display can enable sounds without Web Locks, as on another device over
 
   assert.throws(() => openMatchAudio(), /cannot enable match sounds/)
   const display = openMatchAudio({ exclusive: false })
+  t.after(() => display.close())
   await display.ready
   assert.equal(display.play('start'), true)
-  assert.deepEqual(played, ['ftc_match_start.mp3'])
+  const now = 1000
+  const ready = createState('teams', now)
+  const start = (state, team) => applyAction(state, {
+    type: 'teamTimer', matchId: state.current.id, team, command: 'start',
+  }, now, team)
+  const running = start(start(ready, 'red'), 'blue')
+  const finished = finishExpired(running, now + MATCH_DURATION)
+  const cue = matchCue(running, finished)
+  assert.equal(cue, 'finish')
+  assert.equal(display.play(cue), true)
+  assert.deepEqual(played, ['ftc_match_start.mp3', 'ftc_match_end.mp3'])
   display.close()
   assert.equal(display.play('finish'), false)
 })

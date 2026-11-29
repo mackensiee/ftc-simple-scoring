@@ -4,7 +4,7 @@ import type { AppState } from './domain.ts'
 import { EventLogo } from './branding.tsx'
 import { LeaderboardBoard } from './leaderboard-board.tsx'
 import { MatchSoundControl } from './match-sound-control.tsx'
-import { MatchClock, number } from './ui.tsx'
+import { MatchClock, number, TeamClock } from './ui.tsx'
 
 const DISPLAY_TICK_MS = 1000
 
@@ -61,12 +61,12 @@ function DisplayControls({ state }: { state: AppState }) {
   )
 }
 
-function LiveMatch({ state, logoVariant }: { state: AppState; logoVariant: 'black' | 'white' }) {
+function LiveMatch({ state, logoVariant, teamTimers }: { state: AppState; logoVariant: 'black' | 'white'; teamTimers: boolean }) {
   return (
-    <section className="field panel" aria-label="Live match">
+    <section className={`field panel${teamTimers ? ' team-timer-display' : ''}`} aria-label={teamTimers ? 'Team timers' : 'Live match'}>
       <div className="display-clock">
         <EventLogo mark="ftc" variant={logoVariant} />
-        <MatchClock match={state.current} spectator />
+        {!teamTimers && <MatchClock match={state.current} duration={state.matchDuration} spectator />}
         <EventLogo mark="mtr" variant={logoVariant} />
       </div>
       <div className="display-scores">
@@ -74,9 +74,13 @@ function LiveMatch({ state, logoVariant }: { state: AppState; logoVariant: 'blac
           <div className={`field-team ${team}`} key={team}>
             <h2>{TEAM_LABELS[team]}</h2>
             {state.current.names[team].trim() && <p className="field-team-name">{state.current.names[team]}</p>}
-            <output className="score-value" aria-label={`${TEAM_LABELS[team]} score`}>
-              {number.format(state.current.scores[team])}
-            </output>
+            {teamTimers ? (
+              <TeamClock team={team} timer={state.current.teamTimers[team]} duration={state.matchDuration} />
+            ) : (
+              <output className="score-value" aria-label={`${TEAM_LABELS[team]} score`}>
+                {number.format(state.current.scores[team])}
+              </output>
+            )}
           </div>
         ))}
       </div>
@@ -84,15 +88,15 @@ function LiveMatch({ state, logoVariant }: { state: AppState; logoVariant: 'blac
   )
 }
 
-export function DisplayPage({ state }: { state: AppState }) {
+export function DisplayPage({ state, teamTimers = false }: { state: AppState; teamTimers?: boolean }) {
   const now = useNow(DISPLAY_TICK_MS)
   const logoVariant = state.theme === 'light' || state.theme === 'light-offbrand' ? 'black' : 'white'
-  const layout = state.displayLayout
+  const layout = teamTimers && state.displayLayout === 'leaderboard' ? 'split' : state.displayLayout
   return (
-    <main className="page display-page" id="main" aria-label="Live scoreboard">
+    <main className="page display-page" id="main" aria-label={teamTimers ? 'Display Timer' : 'Live scoreboard'}>
       <DisplayControls state={state} />
       <div className="display-grid" data-layout={layout}>
-        {layout !== 'leaderboard' && <LiveMatch state={state} logoVariant={logoVariant} />}
+        {layout !== 'leaderboard' && <LiveMatch state={state} logoVariant={logoVariant} teamTimers={teamTimers} />}
         {layout !== 'match' && <LeaderboardBoard state={state} now={now} />}
       </div>
     </main>

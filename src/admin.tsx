@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { SCORING_ACTIONS, SCORING_LABELS, TEAMS, TEAM_LABELS, THEMES, validScore } from './domain.ts'
+import { MAX_MATCH_DURATION, SCORING_ACTIONS, SCORING_LABELS, TEAMS, TEAM_LABELS, THEMES, validScore } from './domain.ts'
 import type { Action, AppState, CompletedMatch, ScoringPoints } from './domain.ts'
 import { downloadMatchHistory } from './export.ts'
 import { Confirm, dateTime, Modal, number, PageHeading, TeamTag, timeText } from './ui.tsx'
@@ -140,7 +140,7 @@ function ScoringSettings({ scoring, disabled, run }: { scoring: ScoringPoints; d
   const changed = SCORING_ACTIONS.some(kind => Number(values[kind]) !== scoring[kind])
 
   return (
-    <form className="settings-actions points-form" onSubmit={event => {
+    <form className="settings-actions settings-value-form" onSubmit={event => {
       event.preventDefault()
       const points: Partial<ScoringPoints> = {}
       for (const kind of SCORING_ACTIONS) {
@@ -156,6 +156,23 @@ function ScoringSettings({ scoring, disabled, run }: { scoring: ScoringPoints; d
         </label>
       ))}
       <button className="button" type="submit" disabled={disabled || !changed}>Save points</button>
+    </form>
+  )
+}
+
+function TimerDurationSettings({ duration, disabled, run }: { duration: number; disabled: boolean; run: AdminProps['run'] }) {
+  const [seconds, setSeconds] = useState(String(duration / 1000))
+  const value = Number(seconds) * 1000
+  return (
+    <form className="settings-actions settings-value-form" onSubmit={event => {
+      event.preventDefault()
+      run({ type: 'setMatchDuration', duration: value })
+    }}>
+      <label className="field-label">
+        <span>Seconds</span>
+        <input type="number" min="1" max={MAX_MATCH_DURATION / 1000} step="1" required value={seconds} onChange={event => setSeconds(event.target.value)} disabled={disabled} />
+      </label>
+      <button className="button" type="submit" disabled={disabled || duration === value}>Save duration</button>
     </form>
   )
 }
@@ -182,6 +199,13 @@ export function AdminPage({ state, disabled, dispatch, run }: AdminProps) {
       <section className="panel settings-panel" aria-labelledby="scoring-settings">
         <h2 id="scoring-settings">Points per action</h2>
         <ScoringSettings key={`${state.scoring.ball}:${state.scoring.hive}`} scoring={state.scoring} disabled={disabled} run={run} />
+      </section>
+      <section className="panel settings-panel" aria-labelledby="timer-settings">
+        <div>
+          <h2 id="timer-settings">Timer duration</h2>
+          <p className="muted">Starting time for the match clock and both team timers.</p>
+        </div>
+        <TimerDurationSettings key={state.matchDuration} duration={state.matchDuration} disabled={disabled} run={run} />
       </section>
       <section className="panel settings-panel" aria-labelledby="leaderboard-settings">
         <h2 id="leaderboard-settings">Leaderboard settings</h2>
